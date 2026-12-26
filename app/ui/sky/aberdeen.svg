@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="384" height="384" viewBox="0 0 384 384">
+  <defs>
+    <clipPath id="disc"><circle cx="192" cy="192" r="154"/></clipPath>
+    <radialGradient id="sulphur" cx="35%" cy="25%" r="75%">
+      <stop stop-color="#ffdf78"/><stop offset=".46" stop-color="#edb24c"/><stop offset=".84" stop-color="#c38135"/><stop offset="1" stop-color="#8c4c27"/>
+    </radialGradient>
+    <radialGradient id="veil">
+      <stop offset=".6" stop-color="#efb546" stop-opacity="0"/><stop offset=".8" stop-color="#ffd76b" stop-opacity=".48"/>
+      <stop offset=".875" stop-color="#ffe796" stop-opacity=".94"/><stop offset=".89" stop-color="#ffc94a" stop-opacity=".19"/>
+      <stop offset="1" stop-color="#efa83f" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="light" gradientUnits="userSpaceOnUse" cx="113" cy="96" r="264">
+      <stop stop-color="#fff1a6" stop-opacity=".39"/><stop offset=".4" stop-color="#fed869" stop-opacity=".09"/>
+      <stop offset=".63" stop-color="#ac5823" stop-opacity=".18"/><stop offset=".82" stop-color="#49272c" stop-opacity=".59"/>
+      <stop offset=".985" stop-color="#10162b" stop-opacity=".94"/>
+    </radialGradient>
+  </defs>
+  <g clip-path="url(#disc)">
+    <circle cx="192" cy="192" r="154" fill="url(#sulphur)"/>
+    <path fill="#a15b24" opacity=".26" d="M37 156Q79 116 140 121T245 105Q289 89 331 137Q292 122 270 131Q295 130 305 147Q269 134 227 155T126 175Q149 165 143 158Q140 146 113 151Q74 156 37 191ZM53 240Q81 270 126 252T207 208Q188 209 171 201Q215 207 255 185T348 182L358 242Q313 218 277 240T196 270Q219 259 224 245Q206 246 168 272T77 287Z"/>
+    <path fill="#88431c" opacity=".25" d="M115 261C172 238 175 213 239 211Q216 217 207 229Q240 216 279 219Q253 227 237 241C228 249 211 250 210 241Q221 243 224 235Q215 225 192 239Q146 268 115 261ZM246 140Q279 115 306 137Q293 134 286 139L296 142Q282 144 275 140Q265 136 246 140ZM73 196Q101 174 135 187Q113 184 99 195Q109 190 115 195Q98 208 73 196Z"/>
+    <path fill="#ffd873" opacity=".58" d="M62 116Q83 74 145 70C118 76 119 89 156 86Q135 98 106 96Q121 100 128 99Q107 107 96 103Q79 101 62 116ZM86 149Q103 136 130 139C164 143 173 130 207 131Q193 133 180 142C158 160 197 158 229 144Q215 160 180 167Q146 171 155 154Q158 146 140 147Q110 141 86 149ZM32 203Q93 239 157 192Q144 210 121 219Q142 217 158 208C140 226 111 221 92 235Q66 250 34 229Z"/>
+    <path fill="#ffdf85" opacity=".44" d="M125 125C175 111 186 121 210 98Q189 106 180 96Q200 103 216 88C227 78 269 78 296 101Q260 86 241 94Q258 95 261 104Q242 95 222 111Q202 126 183 123Q193 119 196 115ZM164 286Q197 277 233 254C280 223 313 230 341 246C298 230 278 249 261 254Q275 255 286 252Q257 270 232 265Q199 284 164 286Z"/>
+    <path fill="#ffed9f" opacity=".5" d="M43 166Q60 132 111 128Q70 136 58 156L69 149ZM98 179Q140 174 154 185Q168 194 200 178Q176 200 149 187Q132 179 98 179ZM87 262Q117 278 161 253Q128 284 87 262ZM203 77Q225 62 259 76Q229 68 203 77Z"/>
+    <path fill="none" stroke="#ffdc78" stroke-width="2" opacity=".56" d="M86 203Q129 217 164 196M131 108Q151 105 164 108T202 103M138 243Q153 239 186 219T238 201M220 291C241 277 273 287 302 264"/>
+  </g>
+  <circle cx="192" cy="192" r="176" fill="url(#veil)"/>
+  <circle cx="192" cy="192" r="154" fill="url(#light)"/>
+</svg>

@@ -1,0 +1,72 @@
+import { Palette } from "controls.slint";
+
+// Terrain and wetland are persistent GPU textures. The transparent annotation
+// plate follows the same camera while labels for the newly exposed area are laid out.
+export component PanCanvas inherits Rectangle {
+    in property <image> source;
+    in property <image> terrain;
+    in property <image> wetland;
+    in property <bool> show-wetland;
+    in property <bool> show-terrain;
+    in property <bool> motion;
+    in property <float> terrain-x;
+    in property <float> terrain-y;
+    in property <float> pan-x;
+    in property <float> pan-y;
+    in property <float> span;
+    in property <bool> mini;
+    in property <string> scale-label;
+    in property <float> scale-width;
+    private property <length> world: span * 1px;
+    private property <bool> shifted: pan-x != 0 || pan-y != 0;
+    background: #121212;
+    clip: true;
+    Rectangle {
+        x: (root.width - self.width) / 2; y: 0px;
+        width: min(root.width,root.world); height: root.height; clip: true;
+        for tile in [0,1]: Rectangle {
+            width: root.world; height: root.world / 2;
+            x: root.terrain-x * 1px + tile * root.world; y: root.terrain-y * 1px;
+            background: #102032;
+            Image {
+                x: 0px; y: 0px;
+                width: parent.width; height: parent.height; image-fit: fill;
+                source: root.terrain;
+                opacity: root.show-terrain ? 1 : 0;
+                animate opacity { duration: root.motion ? 180ms : 0ms; easing: ease-out; }
+            }
+            if root.show-wetland: Image {
+                width: parent.width; height: parent.height; image-fit: fill;
+                source: root.wetland;
+            }
+        }
+    }
+    // At full extent the whole viewport is a single longitude period. Wrap the
+    // shifted chart once, but never repeat the chart into the side margins.
+    frame := Rectangle {
+        width: root.shifted ? min(root.width,root.world) : root.width;
+        x: (root.width - self.width) / 2; y: 0px; height: root.height; clip: true;
+        Image {
+            x: root.pan-x * 1px - frame.x; y: root.pan-y * 1px;
+            width: root.width; height: root.height; source: root.source; image-fit: fill;
+        }
+        if root.shifted && root.world <= root.width && root.pan-x != 0: Image {
+            x: root.pan-x * 1px - frame.x + (root.pan-x > 0 ? -root.world : root.world);
+            y: root.pan-y * 1px;
+            width: root.width; height: root.height; source: root.source; image-fit: fill;
+        }
+    }
+    Rectangle {
+        x: root.width - self.width - (root.mini ? 8px : 16px);
+        y: root.height - self.height - (root.mini ? 47px : 16px);
+        width: 105px; height: 35px; background: #161512dd; border-radius: 4px;
+        Text { x: 7px; y: 3px; width: 68px; height: 17px; color: Palette.text;
+            font-size: 11px; font-weight: 600; text: root.scale-label; }
+        Text { x: 74px; y: 3px; width: 28px; height: 17px; color: Palette.text;
+            font-size: 11px; font-weight: 600; text: "↑ 北"; }
+        Rectangle { x: 7px; y: 26px; width: root.scale-width * 1px; height: 1px; background: Palette.text;
+            Rectangle { x: 0px; y: -4px; width: 1px; height: 5px; background: Palette.text; }
+            Rectangle { x: parent.width - 1px; y: -4px; width: 1px; height: 5px; background: Palette.text; }
+        }
+    }
+}

@@ -1,0 +1,173 @@
+// All positions are logical pixels relative to the centre of the ecliptic view.
+export struct Orb {
+    id: string, title: string, english: string, caption: string, art: image,
+    level: int, center: bool, forward: bool, landing: bool,
+    px: float, py: float, diameter: float, radius: float, lx: float, ly: float,
+    origin-x: float, origin-y: float, origin-size: float, target-x: float, target-y: float,
+}
+
+component BodyView inherits Rectangle {
+    in property <Orb> body;
+    in property <float> stage;
+    in property <bool> motion;
+    in property <bool> interactive;
+    in property <image> sight;
+    callback choose(string);
+    private property <bool> overview: body.level == 0;
+    private property <float> arrival: clamp(stage - body.level + 1, 0, 1);
+    private property <float> departure: clamp(stage - body.level, 0, 1);
+    private property <float> grow: motion ? arrival : 1;
+    private property <float> push: motion ? departure : 0;
+    private property <float> spread: 0.26 + 0.74 * grow;
+    private property <float> away: body.landing ? 1 : 1 + 0.30 * push;
+    private property <length> cx: self.width / 2;
+    private property <length> cy: self.height / 2;
+    private property <length> mx: cx + (body.origin-x * (1 - grow) + body.px * spread - body.target-x * push) * away * 1px;
+    private property <length> my: cy + (body.origin-y * (1 - grow) + body.py * spread - body.target-y * push) * away * 1px;
+    // The selected disc comes toward the viewer before the surrounding
+    // orbits fill the chart. Both ends match the adjacent level exactly.
+    private property <float> approach: grow * (1 - grow);
+    private property <length> size: (body.center ? body.origin-size * (1 - grow) + body.diameter * grow
+        + 2 * body.origin-size * approach : body.diameter * (0.90 + 0.10 * grow))
+        * (body.landing ? 1 + 2 * push : 1) * 1px;
+    // The moving parent takes over the selected disc at its exact previous centre and size.
+    private property <float> body-alpha: !motion ? arrival * (1 - departure) :
+        body.forward && departure > 0 ? 0 : (body.center ? 1 : clamp((arrival - 0.12) / 0.72,0,1))
+        * (body.landing ? 1 - departure : clamp(1 - departure * 1.65,0,1));
+    private property <float> label-alpha: clamp((arrival - 0.60) / 0.40,0,1) * clamp(1 - departure * 3,0,1);
+    private property <bool> enabled: interactive && stage == body.level && body.caption != "";
+    private property <bool> hot: globe-hit.has-hover || name-hit.has-hover;
+    private property <string> command: (body.center ? "land:" : "fly:") + body.id;
+    visible: arrival > 0 && departure < 1 && (body-alpha > 0 || label-alpha > 0);
+
+    if !root.overview && root.label-alpha > 0: Path {
+        private property <float> dx: root.body.lx - root.body.px;
+        private property <float> dy: root.body.ly - root.body.py;
+        private property <float> len: Math.sqrt(dx * dx + dy * dy);
+        private property <float> start: (root.body.radius + 2) / len;
+        private property <float> end: 1 - 1 / max(abs(dx) / 53, abs(dy) / 24);
+        x: 0px; y: 0px; width: root.width; height: root.height;
+        viewbox-width: root.width / 1px; viewbox-height: root.height / 1px;
+        stroke: root.hot ? #ffcd87 : #90b2ca9e; stroke-width: 1px; fill: transparent;
+        opacity: root.label-alpha;
+        MoveTo { x: root.mx / 1px + dx * start; y: root.my / 1px + dy * start; }
+        LineTo { x: root.mx / 1px + dx * end; y: root.my / 1px + dy * end; }
+    }
+    Image {
+        visible: root.body-alpha > 0;
+        width: root.size; height: root.size; x: root.mx - self.width / 2; y: root.my - self.height / 2;
+        source: root.body.art; image-fit: contain; opacity: root.body-alpha;
+    }
+    if root.hot && root.enabled: Image {
+        width: root.body.radius * 2.64px; height: self.width; x: root.mx - self.width / 2; y: root.my - self.height / 2;
+        source: root.sight; opacity: 0.8;
+    }
+    globe-hit := TouchArea {
+        x: root.mx - self.width / 2; y: root.my - self.height / 2;
+        width: root.body.radius * 2px + 6px; height: self.width; enabled:root.enabled;
+        mouse-cursor: pointer; clicked => {root.choose(root.command);}
+    }
+    // Explicit row origins are important: a child Text with no y is centred
+    // by Slint, which used to lay the Chinese title on top of the English name.
+    nameplate := Rectangle {
+        visible: root.label-alpha > 0;
+        width: root.overview ? 188px : 112px; height: root.overview ? 90px : 58px;
+        x: root.cx + root.body.lx * 1px - self.width / 2;
+        y: root.cy + root.body.ly * 1px - self.height / 2;
+        opacity: root.label-alpha;
+        border-radius: 6px;
+        background: root.overview ? transparent : root.hot ? #15232ff2 : #0a111beb;
+        Text {
+            x:0px; y:0px; width: parent.width; height:root.overview ? 28px : 22px;
+            horizontal-alignment:center; vertical-alignment:center;
+            text: root.body.title; color:root.hot ? #ffce93 : #f5f8fc;
+            font-weight: 600; font-size: root.overview ? 20px : 15px;
+        }
+        Text {
+            x:0px; y:root.overview ? 30px : 23px; width:parent.width; height:root.overview ? 20px : 16px;
+            horizontal-alignment:center; vertical-alignment:center; text:root.body.english;
+            color:#b8cadd; font-size:root.overview ? 15px : 12px; letter-spacing: 0.4px;
+        }
+        if root.body.caption != "": Rectangle {
+            y:root.overview ? 58px : 40px; width:root.overview ? 102px : parent.width;
+            x:(parent.width - self.width) / 2; height:root.overview ? 32px : 17px;
+            border-radius:5px; background:root.overview ? (root.hot ? #ffcc88 : #f9b869) : transparent;
+            Text { x:0px; y:0px; width:parent.width; height:parent.height; text:root.body.caption;
+                font-size:root.overview ? 14px : 11px; font-weight:root.overview ? 600 : 400;
+                color:root.overview ? #201a15 : #eebd81; horizontal-alignment:center; vertical-alignment:center;
+            }
+        }
+    }
+    name-hit := TouchArea {
+        x:nameplate.x; y:nameplate.y; width:nameplate.width; height:nameplate.height;
+        enabled: root.enabled; mouse-cursor:pointer;
+        accessible-role:button; accessible-label:root.body.title + " " + root.body.english + " " + root.body.caption;
+        clicked => {root.choose(root.command);}
+        accessible-action-default => {root.choose(root.command);}
+    }
+}
+
+export component Atlas inherits Rectangle {
+    in property <int> page;
+    in property <float> depth;
+    in property <bool> motion;
+    in property <bool> interactive;
+    in property <image> stars;
+    in property <image> sight;
+    in property <[Orb]> orbs;
+    in property <int> landing-level: 2;
+    in property <float> arrival-x;
+    in property <float> arrival-y;
+    in property <float> arrival-size;
+    callback navigate(string);
+    out property <bool> ready: depth >= landing-level;
+    background:#080f19; clip:true;
+    private property <float> landing: clamp(depth - landing-level + 1,0,1);
+    private property <float> zoom: motion ? depth : 0;
+    if !root.ready: Rectangle {
+        x:0px; y:0px; width:root.width; height:root.height;
+        Image {
+            source:root.stars; image-fit:cover; opacity:0.82;
+            width:root.width * (1.03 + 0.17 * root.zoom); height:root.height * (1.03 + 0.17 * root.zoom);
+            x:(root.width - self.width) / 2; y:(root.height - self.height) / 2;
+        }
+        // Uniform XY projection: circular guides are centred on the star or parent.
+        for b in root.orbs: Rectangle {
+            private property <float> enter:clamp(root.depth - b.level + 1,0,1);
+            private property <float> leave:clamp(root.depth - b.level,0,1);
+            private property <float> grow:root.motion ? enter : 1;
+            private property <float> span:Math.sqrt(b.px * b.px + b.py * b.py);
+            private property <float> orbit-alpha:clamp((enter - 0.20) * 1.5,0,1) * clamp(1 - leave * 2,0,1);
+            visible:b.level > 0 && !b.center && orbit-alpha > 0;
+            opacity:orbit-alpha;
+            width:2px * span * (0.26 + 0.74 * grow); height:self.width;
+            x:(root.width - self.width) / 2 + (b.origin-x * (1 - grow) - b.target-x * (root.motion ? leave : 0)) * 1px;
+            y:(root.height - self.height) / 2 + (b.origin-y * (1 - grow) - b.target-y * (root.motion ? leave : 0)) * 1px;
+            border-radius:self.width / 2; border-width:1px; border-color:#92b4cb38;
+        }
+        for b in root.orbs: BodyView {
+            x:0px; y:0px; width:root.width; height:root.height;
+            body:b; stage:root.depth; motion:root.motion; sight:root.sight;
+            interactive:root.interactive && root.page != 2;
+            choose(id)=>{root.navigate(id);}
+        }
+    }
+    // The live map unfolds from the selected disc, along the same path on return.
+    Rectangle {
+        visible:root.landing > 0;
+        private property <float> t:root.motion ? root.landing : 1;
+        private property <length> start:root.arrival-size * 1px;
+        width: start * (1 - t) + root.width * t;
+        height:start * (1 - t) + root.height * t;
+        x:(root.width - self.width) / 2 + root.arrival-x * 1px * (1 - t);
+        y:(root.height - self.height) / 2 + root.arrival-y * 1px * (1 - t);
+        border-radius:min(self.width,self.height) * 0.5 * (1 - t);
+        clip:true;
+        Rectangle {
+            x:(parent.width - root.width) / 2; y:(parent.height - root.height) / 2;
+            width:root.width; height:root.height;
+            opacity:root.landing;
+            @children
+        }
+    }
+}

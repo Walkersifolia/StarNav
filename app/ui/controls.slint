@@ -1,0 +1,136 @@
+export global Palette {
+    out property <color> panel: #1d1c19f5;
+    out property <color> surface: #24231f;
+    out property <color> border: #ffffff24;
+    out property <color> text: #fff8eb;
+    out property <color> dim: #c6bfb2;
+    out property <color> accent: #ffb65c;
+    out property <color> ink: #25180b;
+    out property <color> hover: #fff8eb15;
+    out property <color> pressed: #fff8eb28;
+    out property <color> selected: #ffb65c1c;
+    out property <color> pink: #ff79b7;
+    out property <length> type: 14px;
+    out property <length> radius: 7px;
+}
+
+export component Copy inherits Text {
+    color: Palette.text;
+    font-size: Palette.type;
+    vertical-alignment: center;
+    wrap: word-wrap;
+}
+
+export component Fine inherits Copy {
+    font-size: 12px;
+    color: Palette.dim;
+}
+
+export component Card inherits Rectangle {
+    background: Palette.panel;
+    border-radius: Palette.radius;
+    border-width: 1px;
+    border-color: Palette.border;
+    drop-shadow-blur: 8px;
+    drop-shadow-color: #00000042;
+    drop-shadow-offset-y: 2px;
+    TouchArea { scroll-event(e) => { return accept; } }
+    @children
+}
+
+export component Divider inherits Rectangle {
+    width: 1px;
+    Rectangle { height: 46%; width: 1px; background: Palette.border; }
+}
+
+export component Action inherits Rectangle {
+    in property <string> label;
+    in property <string> hint: label;
+    in property <bool> primary;
+    in property <bool> active;
+    in property <bool> flat;
+    in property <bool> compact;
+    in property <color> tint: Palette.text;
+    callback clicked();
+    accessible-role: button;
+    accessible-label: hint;
+    accessible-action-default => { root.clicked(); }
+    min-width: content.preferred-width + (compact ? 10px : 14px);
+    preferred-width: content.preferred-width + (compact ? 16px : 24px);
+    height: compact ? 28px : 34px;
+    border-radius: 4px;
+    border-width: active && !flat ? 1px : 0px;
+    border-color: Palette.accent;
+    background: primary ? (tap.pressed ? #e49a43 : tap.has-hover ? #ffcb8d : Palette.accent) :
+        tap.pressed ? Palette.pressed : tap.has-hover ? Palette.hover :
+        flat ? transparent : active ? Palette.selected : #fff8eb0e;
+    content := Text {
+        width: parent.width; height: parent.height;
+        text: root.label; font-size: root.compact ? 13px : Palette.type;
+        font-weight: root.primary || root.active ? 700 : 500;
+        color: root.primary ? Palette.ink : root.active && root.tint == Palette.text ? Palette.accent : root.tint;
+        horizontal-alignment: center; vertical-alignment: center;
+    }
+    if root.active && root.flat: Rectangle {
+        x: (parent.width - self.width) / 2; y: parent.height - 2px;
+        width: content.preferred-width; height: 2px; background: Palette.accent;
+    }
+    tap := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+export component Entry inherits Rectangle {
+    in-out property <string> value <=> field.text;
+    in property <string> placeholder;
+    in property <bool> inline-field;
+    callback edited(string);
+    callback accepted();
+    callback focused();
+    public function select-field() { field.focus(); }
+    height: 34px; min-width: 60px; horizontal-stretch: 1;
+    background: inline-field ? transparent : #151411;
+    border-color: field.has-focus ? Palette.accent : Palette.border;
+    border-width: inline-field ? 0px : 1px; border-radius: 4px; clip: true;
+    if inline-field && field.has-focus: Rectangle { y: parent.height - 2px; height: 2px; background: Palette.accent; }
+    if field.text == "": Fine { x: 10px; width: parent.width - 20px; height: parent.height; text: root.placeholder; font-size: 13px; wrap: no-wrap; }
+    field := TextInput {
+        x: 10px; width: parent.width - 20px; height: parent.height;
+        single-line: true; color: Palette.text; font-size: 14px; vertical-alignment: center;
+        selection-background-color: Palette.accent; selection-foreground-color: Palette.ink;
+        accessible-label: root.placeholder;
+        edited => { root.edited(self.text); }
+        accepted => { root.accepted(); }
+        changed has-focus => { if self.has-focus { root.focused(); } }
+    }
+}
+
+export component MenuRow inherits Rectangle {
+    in property <string> label;
+    in property <string> state-text;
+    in property <color> tint: Palette.text;
+    in property <bool> checked;
+    in property <bool> toggle;
+    in property <bool> compact;
+    in property <length> indent;
+    callback clicked();
+    accessible-role: button; accessible-label: label;
+    accessible-checkable: toggle; accessible-checked: checked;
+    accessible-action-default => { root.clicked(); }
+    height: compact ? 30px : 34px; border-radius: 4px;
+    background: tap.pressed ? Palette.pressed : tap.has-hover ? Palette.hover : transparent;
+    HorizontalLayout {
+        padding-left: (root.compact ? 5px : 9px) + root.indent;
+        padding-right: root.compact ? 5px : 9px; spacing: 4px;
+        Copy { text: root.label; font-size: root.compact ? 12px : Palette.type; color: root.tint; horizontal-stretch: 1; }
+        Fine { text: root.state-text != "" ? root.state-text : root.toggle ? (root.checked ? "开" : "关") : "";
+            color: root.checked ? Palette.accent : Palette.dim; wrap: no-wrap; horizontal-alignment: right; }
+    }
+    tap := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+export component Head inherits HorizontalLayout {
+    in property <string> label;
+    callback close();
+    spacing: 6px;
+    Copy { text: root.label; font-weight: 700; font-size: 16px; horizontal-stretch: 1; wrap: char-wrap; }
+    Action { width: 44px; compact: true; label: "关闭"; tint: Palette.dim; flat: true; clicked => {root.close();} }
+}

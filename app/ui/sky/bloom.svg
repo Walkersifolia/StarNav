@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="384" height="384" viewBox="0 0 384 384">
+  <defs>
+    <clipPath id="disc"><circle cx="192" cy="192" r="154"/></clipPath>
+    <radialGradient id="air">
+      <stop offset=".8" stop-color="#bbefff" stop-opacity="0"/><stop offset=".89" stop-color="#c1f5ff" stop-opacity=".56"/>
+      <stop offset="1" stop-color="#80d3ff" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="sea" cx=".17" cy=".22" r=".83">
+      <stop stop-color="#a4e5eb"/><stop offset=".39" stop-color="#63adbb"/>
+      <stop offset=".77" stop-color="#387a8b"/><stop offset="1" stop-color="#2c5979"/>
+    </radialGradient>
+    <linearGradient id="shore" x1=".18" x2=".72" y2="1">
+      <stop stop-color="#ffeac7"/><stop offset=".39" stop-color="#efb183"/><stop offset="1" stop-color="#bd806a"/>
+    </linearGradient>
+    <radialGradient id="shadow" cx=".18" cy=".22" r=".9">
+      <stop stop-color="#fffff4" stop-opacity=".34"/><stop offset=".46" stop-color="#deffff" stop-opacity="0"/>
+      <stop offset=".68" stop-color="#354363" stop-opacity=".21"/><stop offset=".84" stop-color="#172339" stop-opacity=".79"/>
+      <stop offset="1" stop-color="#0b1126" stop-opacity=".96"/>
+    </radialGradient>
+    <radialGradient id="ice">
+      <stop offset=".8" stop-color="#c2f4ff" stop-opacity="0"/><stop offset=".97" stop-color="#d2f5ff" stop-opacity=".4"/>
+      <stop offset="1" stop-color="#f2fff9"/>
+    </radialGradient>
+  </defs>
+  <circle cx="192" cy="192" r="173" fill="url(#air)"/>
+  <g clip-path="url(#disc)">
+    <circle cx="192" cy="192" r="154" fill="url(#sea)"/>
+    <path fill="url(#shore)" stroke="#ffe1ba" stroke-width="2" stroke-linejoin="round" fill-rule="evenodd" d="M57 105L113 61L107 82L96 94L100 113L129 128L144 126L157 134L171 133L181 148L207 154L212 166L236 183L244 200L276 212L270 223L287 238L275 244L291 259L258 268L227 255L213 265L204 245L184 242L163 231L191 235L199 223L181 212L162 209L153 200L161 175L136 156L124 153L116 142L94 136L76 143ZM174 171L178 195L193 206L208 201L218 204L231 199L214 189L193 172L186 176ZM127 144L142 151L157 155L165 149L146 140ZM134 82L150 88L158 102L153 114L157 121L135 114L125 116L116 104L121 89ZM188 79L220 91L226 99L251 101L242 107L213 105L198 115L214 131L238 140L222 143L226 159L208 153L200 125L189 111L193 100ZM254 128L295 140L322 166L311 169L305 182L284 178L287 164L275 159L270 142Z"/>
+    <path fill="#f8d0a5" d="M41 158L58 168L63 192L73 202L67 217L85 239L100 254L127 262L134 279L164 281L181 295L207 290L213 299L255 284L272 296L316 269L275 340L129 357L49 286ZM82 164L96 166L107 179L123 181L142 191L116 188L102 181L98 175ZM109 231L125 238L136 237L154 249L143 255L123 249ZM193 215L202 211L206 216L197 220ZM236 110L249 113L265 125L245 119ZM139 64L154 57L178 62L201 60L230 78L186 69L164 74Z"/>
+    <path fill="#fff4de" opacity=".77" d="M77 111L98 89L97 119L122 136L93 130ZM126 94L146 90L141 98L148 107L125 104L136 100ZM166 160L201 155L198 164L209 173L188 166L175 169L161 191ZM218 222L241 202L257 223L250 232L264 247L245 245L236 252L211 237L224 239ZM72 228L112 267L132 271L155 295L118 286L105 275L84 265Z"/>
+    <path fill="#ebf9fc" opacity=".58" d="M47 134Q78 82 119 75L103 89L123 85Q87 122 153 123L140 131Q181 119 217 159L196 152L202 162L184 150L164 154L170 143Q128 140 120 131L103 133L107 127Q75 108 47 134M175 58Q198 75 243 81L223 83L257 97L261 115Q248 94 215 101L221 93L199 94L202 86L176 78L186 72ZM185 218Q241 214 243 180L246 202L269 207L258 210L293 237L266 227Q286 269 232 268L242 259L222 262L228 254L192 243L215 238Z"/>
+    <path fill="#fcfff9" opacity=".9" d="M85 107L100 98L96 111L111 118L93 119ZM137 106L155 96L160 102L151 111ZM151 142L173 130L180 138L172 139L164 146ZM165 186L175 177L171 193L180 205L165 199ZM197 106L209 92L231 97L214 101L209 108ZM204 228L215 218L234 217L222 223L239 225L226 230L230 237ZM247 212L253 220L268 221L260 227L247 223ZM237 244L248 236L261 246L251 244L249 253ZM98 250L114 254L123 266L108 261ZM150 280L178 287L191 303L177 296L174 300Z"/>
+    <path fill="none" stroke="#f4ffff" stroke-width="3.5" stroke-dasharray="2 7 1 4 6 10 4 4" stroke-linecap="round" opacity=".8" d="M53 160Q151 185 178 213M73 111Q107 139 166 130T248 188M127 92Q196 50 272 110M208 120Q275 139 303 192M170 215Q204 245 247 207T303 233M89 230Q186 290 267 279M84 266Q158 336 233 310"/>
+    <circle cx="192" cy="192" r="154" fill="url(#ice)"/>
+    <circle cx="192" cy="192" r="154" fill="url(#shadow)"/>
+  </g>
+</svg>

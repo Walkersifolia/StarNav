@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="384" height="384" viewBox="0 0 384 384">
+  <defs>
+    <clipPath id="disc"><circle cx="192" cy="192" r="113"/></clipPath>
+    <linearGradient id="ring" x2="1" y2="0">
+      <stop stop-color="#a1a6a5"/><stop offset=".24" stop-color="#fff1dc"/>
+      <stop offset=".65" stop-color="#d0ad96"/><stop offset=".83" stop-color="#87746b"/>
+      <stop offset=".89" stop-color="#423f49"/><stop offset="1" stop-color="#98939b"/>
+    </linearGradient>
+    <radialGradient id="water" cx=".25" cy=".34" r=".71">
+      <stop stop-color="#b6f3e1"/><stop offset=".54" stop-color="#56c6c1"/><stop offset="1" stop-color="#2f8597"/>
+    </radialGradient>
+    <linearGradient id="sand" x2=".4" y2="1">
+      <stop stop-color="#fff0dc"/><stop offset=".36" stop-color="#efb38e"/>
+      <stop offset=".65" stop-color="#ce8469"/><stop offset="1" stop-color="#f4d2ad"/>
+    </linearGradient>
+    <radialGradient id="light" cx=".21" cy=".23" r=".89">
+      <stop stop-color="#fffbe2" stop-opacity=".43"/><stop offset=".5" stop-color="#ffe2ca" stop-opacity="0"/>
+      <stop offset=".7" stop-color="#563a47" stop-opacity=".27"/><stop offset=".86" stop-color="#271e32" stop-opacity=".82"/>
+      <stop offset="1" stop-color="#0c1320" stop-opacity=".97"/>
+    </radialGradient>
+    <linearGradient id="edge" x2=".72" y2=".75">
+      <stop stop-color="#fff6e5"/><stop offset=".47" stop-color="#ffcead"/><stop offset="1" stop-color="#ef995a" stop-opacity=".14"/>
+    </linearGradient>
+  </defs>
+  <g transform="rotate(-9 192 192)" fill="none" stroke="url(#ring)">
+    <ellipse cx="192" cy="192" rx="177" ry="16" stroke-width="4" opacity=".35"/>
+    <ellipse cx="192" cy="192" rx="182" ry="19" opacity=".65"/>
+    <ellipse cx="192" cy="192" rx="166" ry="13" stroke-width="2" opacity=".6"/>
+  </g>
+  <g clip-path="url(#disc)">
+    <circle cx="192" cy="192" r="113" fill="url(#water)"/>
+    <path fill="url(#sand)" stroke="#ffe1b6" stroke-width="1.6" stroke-linejoin="round" fill-rule="evenodd" d="M78 150L116 73L234 66L306 128L307 173L285 171L269 161L274 150L255 149L247 160L236 160L222 177L205 167L200 154L192 154L187 136L164 132L155 125L148 136L130 134L128 142L114 135L98 151ZM218 112L205 120L212 130L212 142L234 154L232 144L248 137L247 128L233 129L229 117ZM74 193L93 185L115 189L121 201L138 201L145 185L156 180L159 165L180 159L195 172L192 185L212 199L209 209L233 211L222 221L224 242L207 245L196 256L202 266L188 264L182 282L216 290L263 274L255 315L126 310L73 263ZM90 230L109 251L121 247L138 260L151 251L132 240L121 241L109 226L96 222ZM152 202L166 208L163 220L181 229L197 220L184 216L176 199L166 192Z"/>
+    <path fill="#f1b792" d="M119 156L137 150L145 156L137 167L119 162L110 168ZM80 174L89 171L98 176L91 182ZM171 144L182 144L189 153L174 150ZM235 186L248 165L254 169L258 182L281 175L289 191L262 187L255 198L250 186ZM230 243L245 222L239 207L254 211L269 239L264 248L273 255L257 262L237 251L234 262L211 270L223 254Z"/>
+    <path fill="#b86653" opacity=".62" d="M126 121L152 110L167 121L157 119L148 128ZM178 104L207 108L198 113L219 146L207 144L197 126L180 121L193 119ZM259 133L274 142L256 139L246 155L242 148ZM93 202L114 193L122 211L139 211L136 221L156 233L131 227L122 218L117 220ZM173 166L189 174L179 179L194 195L183 195L173 180L157 191L162 176ZM139 274L167 245L163 260L175 257L171 266L152 272Z"/>
+    <path fill="#fff4de" opacity=".84" d="M95 136Q151 72 226 94L209 98L228 106L204 103L191 110L177 102L161 115L152 108L127 116L139 117L111 136L111 128ZM97 209L117 215L132 236L113 224L119 232ZM113 261L133 267L133 273L167 279L185 296L213 294L258 283L212 310L157 305ZM173 155L183 146L196 156L188 155L189 162ZM211 233L223 224L220 239L211 246L214 239Z"/>
+    <path fill="none" stroke="#fff3de" stroke-width="2.6" stroke-linecap="round" stroke-dasharray="2 4 6 7 1 7" opacity=".79" d="M88 174Q120 139 154 153T235 183M139 120Q196 129 231 117T291 149M99 227Q152 242 173 260T257 267M144 177Q175 166 211 201L249 192"/>
+    <path transform="rotate(-9 192 192)" d="M17 199A175 17 0 0 0 367 199" stroke="#753840" stroke-width="4" fill="none" opacity=".2"/>
+    <circle cx="192" cy="192" r="113" fill="url(#light)"/>
+  </g>
+  <circle cx="192" cy="192" r="112.5" fill="none" stroke="url(#edge)" stroke-width="2.5"/>
+  <g transform="rotate(-9 192 192)" fill="none" stroke="url(#ring)">
+    <path d="M10 192A182 19 0 0 0 374 192" opacity=".83"/>
+    <path d="M15 192A177 16 0 0 0 369 192" stroke-width="4" opacity=".61"/>
+    <path d="M26 192A166 13 0 0 0 358 192" stroke-width="1.6" opacity=".85"/>
+    <path d="M19 192A173 15 0 0 0 365 192" stroke-width="1.4" stroke-dasharray="1 4 5 3"/>
+  </g>
+</svg>

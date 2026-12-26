@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="896" height="896">
+  <defs>
+    <radialGradient id="aureole">
+      <stop offset=".48" stop-color="#f2ffff"/>
+      <stop offset=".51" stop-color="#cbffff" stop-opacity=".98"/>
+      <stop offset=".55" stop-color="#91f4ff" stop-opacity=".75"/>
+      <stop offset=".61" stop-color="#89dceb" stop-opacity=".42"/>
+      <stop offset=".71" stop-color="#aeebf0" stop-opacity=".19"/>
+      <stop offset=".84" stop-color="#a9d9dc" stop-opacity=".08"/>
+      <stop offset="1" stop-color="#78cfdc" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="veil" gradientUnits="userSpaceOnUse" cx="256" cy="256" r="224">
+      <stop offset=".56" stop-color="#ffffff" stop-opacity=".7"/>
+      <stop offset=".7" stop-color="#cbffff" stop-opacity=".28"/>
+      <stop offset="1" stop-color="#b6faff" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="ivory" cx=".5" cy=".5" r=".5" fx=".41" fy=".36">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset=".54" stop-color="#fffef5"/>
+      <stop offset=".8" stop-color="#fff6d8"/>
+      <stop offset=".93" stop-color="#fffbea"/>
+      <stop offset="1" stop-color="#f3ffff"/>
+    </radialGradient>
+    <linearGradient id="pearl" x1=".1" y1=".12" x2=".83" y2=".95">
+      <stop stop-color="#ffffff"/>
+      <stop offset=".48" stop-color="#fffff8" stop-opacity=".2"/>
+      <stop offset="1" stop-color="#d7faff"/>
+    </linearGradient>
+  </defs>
+  <circle cx="256" cy="256" r="256" fill="url(#aureole)"/>
+  <g fill="url(#veil)">
+    <path d="M54 281C41 179 122 69 248 67C181 76 123 115 101 169C128 130 160 110 198 101C135 131 106 180 104 246L105 277C93 245 92 222 97 198C78 240 81 294 111 348C84 322 71 273 72 239Z"/>
+    <path d="M159 108C214 61 336 64 400 148C375 127 353 116 331 108C367 130 397 170 403 218C373 147 311 107 248 110C220 109 195 114 166 127C195 107 227 100 251 96C227 92 190 96 159 108Z"/>
+    <path d="M350 380C407 329 412 268 391 198C407 217 416 247 417 273C426 244 412 190 397 165C440 208 458 303 400 373C419 340 424 317 425 290C415 324 391 362 350 380Z"/>
+    <path d="M398 361C335 447 206 460 120 378C151 399 176 407 200 411C142 391 106 338 101 287C126 352 187 405 265 398C289 398 304 395 333 384C313 398 286 406 264 410C311 413 365 391 398 361Z"/>
+  </g>
+  <g fill="#dbffff">
+    <path opacity=".42" d="M114 245C120 151 222 79 325 133C237 97 147 143 114 245ZM397 247C410 340 302 439 192 383C296 426 390 343 397 247Z"/>
+    <path opacity=".26" d="M121 323C99 283 99 224 128 181C106 221 105 276 121 323ZM326 117C368 136 393 173 403 207C386 165 360 139 326 117ZM249 413C202 413 160 392 133 358C167 394 208 409 249 413Z"/>
+  </g>
+  <circle cx="256" cy="256" r="130" fill="url(#ivory)" stroke="#f7ffff" stroke-width="3"/>
+  <g fill="url(#pearl)">
+    <path d="M128 251C130 178 196 118 276 128C221 129 180 158 159 194C173 175 187 166 204 159C167 184 148 218 147 266C142 247 143 222 148 207C137 224 133 254 133 277Z"/>
+    <path d="M372 204C399 267 368 352 291 377C324 359 345 332 356 304C344 324 325 340 303 348C343 322 363 282 361 232C366 244 369 261 368 279C375 257 376 231 372 204Z"/>
+    <path opacity=".85" d="M154 310C175 338 201 352 237 360L224 360C255 368 286 363 309 352C266 382 184 369 154 310ZM271 142C312 146 346 175 356 208C336 170 305 152 271 142Z"/>
+  </g>
+  <path fill="#ffffff" d="M129 264C129 329 196 390 268 383C199 386 143 332 129 264ZM240 129C305 119 365 169 378 218C358 167 302 128 240 129Z"/>
+</svg>

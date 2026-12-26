@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="384" height="384" viewBox="0 0 384 384">
+  <defs>
+    <clipPath id="disc"><circle cx="192" cy="192" r="154"/></clipPath>
+    <radialGradient id="air">
+      <stop offset=".78" stop-color="#00bbff" stop-opacity="0"/>
+      <stop offset=".855" stop-color="#009bff" stop-opacity=".73"/>
+      <stop offset=".9" stop-color="#006fff" stop-opacity=".23"/>
+      <stop offset="1" stop-color="#005bff" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="gas" cx=".29" cy=".27" r=".75">
+      <stop stop-color="#5fe3ff"/><stop offset=".47" stop-color="#06b6f7"/>
+      <stop offset=".79" stop-color="#0874db"/><stop offset="1" stop-color="#13459e"/>
+    </radialGradient>
+    <radialGradient id="shade" cx=".21" cy=".23" r=".88">
+      <stop offset=".31" stop-color="#91edff" stop-opacity="0"/>
+      <stop offset=".63" stop-color="#004bcd" stop-opacity=".13"/>
+      <stop offset=".8" stop-color="#04216b" stop-opacity=".67"/>
+      <stop offset="1" stop-color="#030e2b" stop-opacity=".97"/>
+    </radialGradient>
+    <linearGradient id="rim" x2=".82" y2=".61">
+      <stop stop-color="#f3ffff"/><stop offset=".56" stop-color="#6cddff"/>
+      <stop offset="1" stop-color="#2a80ff" stop-opacity=".18"/>
+    </linearGradient>
+  </defs>
+  <circle cx="192" cy="192" r="180" fill="url(#air)"/>
+  <g clip-path="url(#disc)">
+    <circle cx="192" cy="192" r="154" fill="url(#gas)"/>
+    <path fill="#1688de" opacity=".46" d="M48 144Q92 126 119 88L107 117Q134 112 158 80Q154 104 118 126L156 112C112 148 68 131 48 168ZM129 177C175 152 200 172 240 169Q305 169 326 118Q316 190 253 187C213 192 192 166 129 177"/>
+    <path fill="#baf5ff" opacity=".5" d="M42 145Q84 113 102 79L94 104Q119 75 152 64L137 77Q180 65 194 42L192 55Q222 47 244 57Q210 54 183 75L196 62Q164 81 141 82L131 90L136 82Q101 115 66 132L83 117ZM174 113C218 84 251 112 275 91Q267 105 252 108L274 111C250 117 228 95 203 112L214 104Z"/>
+    <path fill="#cbf9ff" opacity=".78" d="M125 71L143 62L156 63L143 66L135 72ZM171 83L188 71L185 77L197 74L181 85ZM206 64Q232 52 261 74L235 66L240 71ZM200 115L218 110L211 116L228 115L218 120ZM246 121Q286 125 279 96Q298 129 260 128ZM76 160L88 145L86 153L100 148L87 162L89 156Z"/>
+    <path fill="#72dcff" d="M47 184Q85 226 140 211Q111 209 98 196Q140 216 160 201L151 209Q169 204 183 207Q153 219 157 237C141 222 87 267 47 210L70 224ZM211 255C301 236 243 167 321 158C258 181 306 249 211 255"/>
+    <path fill="#dafbff" opacity=".72" d="M61 181Q84 203 110 205L99 209L116 217L94 212L82 201L85 209L71 196ZM95 163Q112 184 157 177L145 183Q172 180 184 197Q157 185 139 191L146 187L121 188L125 184Z"/>
+    <path fill="#97ebff" d="M102 226C158 244 142 189 206 190C254 191 267 235 227 250Q248 235 240 215C222 176 169 202 169 225L163 221Q153 248 102 226"/>
+    <path fill="#c5f7ff" d="M246 174C286 211 251 268 197 257L206 253C173 254 159 232 180 212C162 250 214 257 235 239Q266 217 246 174"/>
+    <path fill="#e3ffff" d="M232 230C226 251 179 250 181 224C184 196 223 191 236 214Q225 204 209 209C185 215 201 239 219 227C232 216 203 212 207 223Q200 216 213 212C236 207 247 235 213 239Q222 239 232 230"/>
+    <path fill="#268bda" d="M208 222Q211 216 218 221Q220 226 213 227Q207 227 208 222"/>
+    <path fill="#c6faff" opacity=".67" d="M65 229Q91 257 124 245L112 253L133 252L124 258L155 253Q130 270 99 260L107 266ZM93 279Q119 275 147 289Q126 273 110 274ZM146 272L169 263L161 269L186 271L198 277L170 274L177 279ZM201 287Q261 268 272 247Q258 279 225 285L238 278ZM262 211L269 189L272 198L288 173L285 187L294 184L278 204L279 196Z"/>
+    <path fill="none" stroke="#c2f7ff" stroke-linecap="round" stroke-dasharray="4 6 1 4 9 5 2 8" stroke-width="2.6" opacity=".75" d="M48 169Q83 126 133 122T210 83M69 171C99 143 114 181 162 165M86 222Q133 241 175 202M146 245C209 296 285 235 258 181M105 280Q171 324 249 298M234 128Q268 151 300 117"/>
+    <path fill="#9aeaff" opacity=".44" d="M30 211Q75 335 237 321Q146 355 60 286ZM40 169Q64 87 152 46Q66 62 40 169"/>
+    <circle cx="192" cy="192" r="154" fill="url(#shade)"/>
+    <circle cx="192" cy="192" r="152" fill="none" stroke="url(#rim)" stroke-width="4"/>
+  </g>
+</svg>
