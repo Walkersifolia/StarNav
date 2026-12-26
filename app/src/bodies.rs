@@ -133,7 +133,7 @@ pub static SURFACES:LazyLock<Vec<Surface>>=LazyLock::new(||{
             grid:row["grid_m"].as_f64().unwrap(),period:(hours*3600.*SEC as f64).round() as i64,
             phase:row["phase_deg"].as_f64().unwrap(),
         });
-        let terrain=match b.id {"crusader"|"pyro-v"=>None,_=>Some(format!("{}.png",b.id))};
+        let terrain=match b.id {"pyro-v"=>None,_=>Some(format!("{}.png",b.id))};
         let om=match b.id {
             "pyro-v"=>row["raw_oc"]["OrbitalMarkerRadius"].as_f64(),
             _=>row["om_m"].as_f64(),

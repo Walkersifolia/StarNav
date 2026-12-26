@@ -99,7 +99,8 @@ impl App {
         let map=bodies::surface(self.map.body).unwrap();
         self.map.radius=map.radius;self.map.seam=map.seam;
         let mut buttons=vec!["地名","航迹"];
-        if map.terrain.is_some(){buttons.splice(0..0,["地形","经纬网"]);}
+        w.set_crusader(self.map.body=="crusader");
+        if map.terrain.is_some(){buttons.splice(0..0,[self.map.base_layer(),"经纬网"]);}
         if self.map.body=="nyx1"{buttons.push("湿地推测区");}
         buttons.extend(["可量子","不可量子","量子待核","个人"]);
         self.buttons=buttons.into_iter().map(String::from).collect();
@@ -107,6 +108,7 @@ impl App {
         let mut caption=map.body.label();
         caption.push_str(match map.body.id{
             "arccorp"=>" · 城区分布",
+            "crusader"=>" · 平台航图",
             "fuego"=>" · 定位按固定相位估算",
             _ if map.terrain.is_none()=>" · 参考经纬网", _=>"",
         });
@@ -135,10 +137,12 @@ impl App {
             self.map.sites=self.charts.remove(id).unwrap_or_default();
             self.map.body=id;self.map.clear_names();self.map.camera=Camera::default();
             self.map.terrain_ready=false;
-            w.set_tip("".into());w.set_terrain(Default::default());
+            w.set_tip("".into());w.set_terrain(Default::default());w.set_orison_clouds(Default::default());
             self.chart_layers(w);
+            if id=="crusader"{load_map(w,id,"orison.png");}
             if let Some(image)=map.terrain.as_deref(){load_map(w,id,image);}
         }
+        if animate && page==SURFACE && id=="crusader"{self.map.orison();}
         atlas::directory(w,id,page);
         let depth=new.len() as i32;
         if animate {self.lens.fly(w,depth,None);}else{self.lens.jump(w,depth);}
@@ -285,6 +289,10 @@ fn load_map(w:&Navigation,body:&'static str,name:&'static str){
         let _=weak.upgrade_in_event_loop(move |w|with_app(|a|{
             match result {
                 Ok(_) if terrain && a.map.body!=body=>return,
+                Ok(pixels) if name=="orison.png"=>{
+                    w.set_orison_clouds(slint::Image::from_rgba8(pixels));
+                    return;
+                }
                 Ok(pixels) if terrain=>{
                     w.set_terrain(slint::Image::from_rgba8(pixels));
                     a.map.terrain_ready=true;
@@ -306,6 +314,7 @@ fn main()->Result<(),slint::PlatformError>{
 
 // show() 只登记显示请求。等 Winit 创建主窗口后，才把它的 HWND 交给 Win32。
 async fn start_window(w: &Navigation) -> Result<(), slint::PlatformError> {
+    w.set_version(env!("CARGO_PKG_VERSION").into());
     let native = w.window().winit_window().await?;
     let handle = native.window_handle().map_err(|e| format!("无法获取窗口句柄：{e}"))?;
     let RawWindowHandle::Win32(win) = handle.as_raw() else {

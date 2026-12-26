@@ -5,6 +5,7 @@ import { Palette } from "controls.slint";
 export component PanCanvas inherits Rectangle {
     in property <image> source;
     in property <image> terrain;
+    in property <image> orison-clouds;
     in property <image> wetland;
     in property <bool> show-wetland;
     in property <bool> show-terrain;
@@ -32,6 +33,14 @@ export component PanCanvas inherits Rectangle {
                 x: 0px; y: 0px;
                 width: parent.width; height: parent.height; image-fit: fill;
                 source: root.terrain;
+                opacity: root.show-terrain ? 1 : 0;
+                animate opacity { duration: root.motion ? 180ms : 0ms; easing: ease-out; }
+            }
+            // Same projection as the global sheet: 348–354° E, 46–43° N.
+            if root.orison-clouds.width > 0: Image {
+                x: parent.width * 348 / 360; y: parent.height * 44 / 180;
+                width: parent.width * 6 / 360; height: parent.height * 3 / 180;
+                source: root.orison-clouds; image-fit: fill;
                 opacity: root.show-terrain ? 1 : 0;
                 animate opacity { duration: root.motion ? 180ms : 0ms; easing: ease-out; }
             }

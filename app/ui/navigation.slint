@@ -24,6 +24,8 @@ export component Navigation inherits Window {
     min-height: mini ? max(326px, sidebar-y + caption-box.height + 46px) : max(640px, sidebar-y + 244px);
     in property <image> canvas;
     in property <image> terrain;
+    in property <bool> crusader;
+    in property <image> orison-clouds;
     in property <image> wetland;
     in property <bool> show-wetland;
     in property <image> stars;
@@ -79,6 +81,7 @@ export component Navigation inherits Window {
     in property <string> status;
     in property <string> details;
     in property <image> panel;
+    in property <string> version;
     in property <string> release;
     in property <string> notes;
     in property <string> download;
@@ -130,6 +133,7 @@ export component Navigation inherits Window {
             width: root.width; height: root.height; source: root.canvas; mini: root.mini;
             pan-x: root.pan-x; pan-y: root.pan-y; span: root.pan-span;
             terrain: root.terrain; show-terrain: root.show-terrain; motion: root.motion;
+            orison-clouds: root.orison-clouds;
             wetland: root.wetland; show-wetland: root.show-wetland;
             terrain-x: root.terrain-x; terrain-y: root.terrain-y;
             scale-label: root.scale-label; scale-width: root.scale-width;
@@ -288,6 +292,7 @@ export component Navigation inherits Window {
             if !root.mini && root.page != 0: Divider {}
             if scene.ready: Action { label:"回中"; width:root.mini ? 40px : 50px; compact:root.mini; flat:true; clicked => {root.action("center");} }
             if scene.ready: Action { label:"跟随"; active: root.following; width:root.mini ? 40px : 50px; compact:root.mini; flat:true; clicked => {root.action("follow");} }
+            if scene.ready && root.crusader && !root.mini: Action { label:"奥里森"; flat:true; clicked => {root.action("orison");} }
             if root.mini: Action { label:"全线"; width:40px; compact:true; flat:true; clicked => {root.action("drive-line");} }
             if scene.ready && !root.mini: Divider {}
             if root.received: Action { label:root.mini ? "确认范围" : "定位待确认"; hint:"选择定位范围";
@@ -417,7 +422,7 @@ export component Navigation inherits Window {
             MenuRow { compact:root.mini; label:"窗口置顶"; toggle:true; checked:root.pinned; clicked => {root.action("pin");} }
             MenuRow { compact:root.mini; label:"不透明度"; state-text:root.alpha + "%"; clicked => {root.action("alpha");} }
             Rectangle { height:1px; background:Palette.border; }
-            if !root.mini: MenuRow { label:"检查更新"; clicked => {root.action("update");} }
+            if !root.mini: MenuRow { label:"检查更新"; state-text:"v" + root.version; clicked => {root.action("update");} }
             if root.mini: MenuRow { height:26px; compact:true; label:"退出导航软件"; clicked => {root.action("exit");} }
         }
     }

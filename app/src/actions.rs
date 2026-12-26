@@ -137,6 +137,7 @@ impl App {
             }
             "plus"|"minus"=>{self.map.zoom(if k=="plus" {1.6}else{1./1.6},None);self.draw(w);}
             "fit"=>{self.map.camera=Camera::default(); self.map.spread.clear();self.draw(w);}
+            "orison"=>{self.map.orison();self.draw(w);}
             "follow"|"center"=>{
                 if k=="follow" && self.map.camera.follow {self.map.camera.follow=false;}
                 else{

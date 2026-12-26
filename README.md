@@ -2,37 +2,49 @@
 
 Windows x64 上的《星际公民》二维地表导航工具。选一个地标或任意地面位置，比较地面设施、轨道标记（OM）和当前位置三种出发参考。开始导航后，大地图与置顶小地图共用同一个窗口和目的地。
 
-## 使用
+## 下载后直接运行
 
-- 在配齐资源的本机版本中双击 `StarNav.exe`。浏览星系，点击行星或卫星，或直接输入中英文地名、编号和别名。`Shift` + 左键可选图标下的地面。
-- 在游戏中发送 `/showlocation` 可更新一次位置。需要连续定位时，先在游戏控制台打开 `r_DisplayInfo 1`，再主动开启「连续定位」。右上角坐标行在本机处理。位置无法确定时可选择定位范围。
-- 选点只预览路线。途中查看另一个地点不会改道；须明确确认更换目的地。右键可收藏地点或生成离线航标。
-- 星系和行星系采用静态 XY 俯视，尼克斯只开放 Nyx I。跨星系航行和量子路线仍由游戏负责。Crusader 和 Pyro V 使用经纬网与地点参考；ArcCorp 图显示城区材质分布，不表示道路或楼层。Fuego 的经度按固定相位估算。
+下载并解压完整仓库，双击 [启动导航.cmd](启动导航.cmd) 或 [StarNav/StarNav.exe](StarNav/StarNav.exe)。保留整个 `StarNav` 目录。玩家不需要安装 Python、Rust 或编译工具。
 
-## 这份源码包含什么
+- 浏览星系，点击行星或卫星，或直接输入中英文地名、编号和别名。`Shift` + 左键可选图标下的地面。选点只预览路线，确认后才改道。右键可收藏地点或生成离线航标。
+- 在游戏中发送 `/showlocation` 可更新一次位置。需要连续定位时，先在游戏控制台打开 `r_DisplayInfo 1`，再开启「连续定位」。右上角坐标行在本机处理。位置无法确定时可选择定位范围。
+- 点进十字军本星展开奥里森平台航图。按「全图」看整颗星球，按「奥里森」回到平台区。「图层 → 云层」只影响十字军；云纹是自绘背景，地点按实际坐标标注。
+- 星系和行星系采用静态 XY 俯视，尼克斯只开放 Nyx I。跨星系航行和量子路线仍由游戏负责。Pyro V 使用经纬网与地点参考；ArcCorp 图显示城区材质分布，不表示道路或楼层。Fuego 的经度按固定相位估算。
 
-本版产品源码、原创星图 SVG、Windows 图标及本机构建文件。**不是可直接运行的玩家包**。地点目录、游戏译文、地表图和第三方模型、运行库需由构建者另行取得相应使用权并提供。本项目不随源码分发这些数据，也不在构建时自动抓取它们。
+## 仓库内容
 
-### 构建输入
-
-Windows x64、Rust MSVC 工具链、Visual Studio C++ 构建工具、Windows SDK 与 .NET Framework 4.x 编译器。按 `app/Cargo.lock` 使用 Rust 依赖。以下均相对于 `app/`：
-
-| 路径 | 用途 |
+| 位置 | 内容 |
 |---|---|
-| `data/starmap.json` | 地点与天体目录。`bodies` 按 `src/bodies.rs` 的稳定 ID 索引。天体包含 `center_m`、`radius_m`、`grid_m`、`om_m`、`period_h`、`phase_deg`、`raw_oc`、`locations` 和 `records`。地表地点使用 `id`、`entity_id`、`en`、`kind`、`aliases`、`qt` 和天体局部米坐标 `xyz_m`。 |
-| `data/nyx1.json` | Nyx I 天体的本地地点实例表，使用 `locations` 数组与完整实例 ID。 |
-| `data/nyx1-names.json`、`data/starmap-names.json` | 编译内嵌的地名资料。`names` 按实例 ID 保存中文名，`entries` 保存英文、同键词段和别名，`celestials` 保存天体译名。 |
-| `data/terrain.png`、`data/wetland.png`、`data/<天体 ID>.png` | 北向上、等距经纬的 2:1 图层，切口见 `src/bodies.rs`，所需文件见 `tools/build-starnav.ps1`。 |
-| `third_party/pp-ocrv6-medium/` | PP-OCRv6 Medium 的 `inference.onnx` 和 `inference.yml`。 |
-| `third_party/onnxruntime-1.23.2/` | `include/` 下的原生头文件、`capi/onnxruntime.dll`、`LICENSE` 与 `ThirdPartyNotices.txt`。 |
+| `StarNav/` | 主程序、`capture/PanelReader.exe` 采集程序、Windows 所需运行库及 `licenses/` 声明。 |
+| `StarNav/data/` | 自制彩色底图、奥里森局部云图、Nyx I 湿地层和地点实例表。 |
+| `StarNav/ocr/` | PP-OCRv6 Medium 模型、字典与 ONNX Runtime。 |
+| `app/` | Rust、Slint、C++、C# 源码，原创星图、图标、构建脚本、Cargo 依赖清单和 ONNX Runtime 头文件。 |
+| `app/data/` | 编译内嵌的星系、地点和中英文名称表，以及离线制表用的 Nyx I 实例。 |
+| `app/tools/catalog/` | 制图、地点制备、词表拼接脚本。正常运行和编译均不需要重画。 |
 
-从此目录使用新的 PowerShell 进程运行：
+## 修改代码后重新编译
+
+Windows x64 需要 Rust MSVC 工具链、Visual Studio C++ 构建工具、Windows SDK 与 .NET Framework 4.x 编译器。仓库已附运行资源，不另存一份大地图和模型。在仓库根目录运行：
 
 ```powershell
-powershell.exe -NoProfile -File .\app\tools\build-starnav.ps1
+powershell.exe -NoProfile -File .\app\tools\build-starnav.ps1 -ProgramOnly
 ```
 
-生成的运行目录为 `StarNav/`，可执行文件为 `StarNav/StarNav.exe`。本机构建默认不绑定更新仓库。发布者可传 `-Repository owner/repo` 和 `-PublisherSha256` 指定发布仓库和签名证书指纹。应用只在玩家同意后下载安装。
+命令在 `StarNav/` 下更新主程序、采集程序和声明，沿用已有的地图、模型与运行库。启动时后台检查一次，也可在「更多 → 检查更新」查看当前版本。默认更新源为 `Walkersifolia/StarNav` 的最新正式 Release，客户端匿名读取，私有仓库的发布信息对它不可见。提交代码不触发升级。可用 `-Repository owner/repo` 指定发布仓库，`-PublisherSha256` 指定签名证书指纹。
+
+## 只更新地图
+
+制图使用 Python、NumPy 和 Pillow；V4 与 ArcCorp 另需 zstandard 和本机游戏包，V4 还使用 StarBreaker。输入路径见 `app/tools/catalog/terrain.py`。在根目录设置工作目录，然后执行所需的一条制图命令：
+
+```powershell
+$env:TEMP = $env:TMP = $env:TMPDIR = (New-Item -ItemType Directory -Force .\app\target\scratch).FullName
+$env:DOTNET_BUNDLE_EXTRACT_BASE_DIR = $env:DOTNET_CLI_HOME = $env:TEMP
+python.exe -B .\app\tools\catalog\terrain.py daymar
+python.exe -B .\app\tools\catalog\arccorp.py
+python.exe -B .\app\tools\catalog\crusader.py
+```
+
+将本次生成的 `app/data/` 下的 PNG 放到 `StarNav/data/`。十字军同时使用 `crusader.png`、`orison.png`。不改投影或内嵌数据时无需重新编译。
 
 ## 许可证与来源
 

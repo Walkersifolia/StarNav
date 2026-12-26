@@ -31,7 +31,7 @@ extern "C" fn press_escape(){
 pub enum Event {
     Command(Value), Clipboard(String,i64,i64), Calibration(Result<Clock,String>),
     Frame(u64,String), Stopped(u64,bool), Quit,
-    Checked(Result<Option<Offer>,String>,bool), Progress(String), Downloaded(Result<PathBuf,String>),
+    Checked(Result<Option<Offer>,String>), Progress(String), Downloaded(Result<PathBuf,String>),
 }
 pub struct Service {tx:Sender<Event>,ui:slint::Weak<Navigation>,thread:thread::JoinHandle<()>}
 impl Service {
@@ -110,11 +110,12 @@ impl Session {
                 Event::Stopped(g,success) if self.reader.current(g)=>{
                     self.reader.stop();self.source();if !success{self.toast("连续定位已停止");}Ok(())
                 }
-                Event::Checked(result,manual)=>{
+                Event::Checked(result)=>{
                     self.updates.busy=false;
+                    let manual=std::mem::take(&mut self.updates.manual);
                     match result {
-                        Ok(Some(offer))=>{self.updates.pending=Some(offer);if manual && self.flight.active.is_some(){self.toast("结束导航后查看新版");}},
-                        Ok(None) if manual=>self.toast("已是最新版"),Err(e) if manual=>self.toast(&e),_=>{}
+                        Ok(Some(offer))=>{self.updates.pending=Some(offer);if manual {self.toast(if self.flight.active.is_some(){"结束导航后查看新版"}else{""});}},
+                        Ok(None) if manual=>self.toast(concat!("已是最新版 · v",env!("CARGO_PKG_VERSION"))),Err(e) if manual=>self.toast(&e),_=>{}
                     } Ok(())
                 }
                 Event::Progress(text)=>{if self.updates.shown.is_some(){self.emit(json!({"event":"progress","text":text}));}Ok(())}
@@ -259,7 +260,7 @@ impl Session {
                 self.latest=self.latest.max(s.tick);self.apply(s,false);
                 self.emit(json!({"event":"done","form":"manual"}));
             }
-            "update"=>self.updates.check(self.tx.clone(),true)?,
+            "update"=>{self.updates.check(self.tx.clone(),true)?;self.toast("正在检查更新…");}
             "later"=>self.updates.dismiss(),
             "install"=>self.updates.install(self.tx.clone()),
             _=>{}

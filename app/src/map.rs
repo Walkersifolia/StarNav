@@ -228,7 +228,35 @@ impl Map {
         self.camera.center=[point[0]-(left+right-w) as f64*0.5/self.span(), point[1]-(top+bottom-h) as f64/self.span()];
         self.camera.follow=false; self.spread.clear(); self.limit();
     }
-    pub fn show_terrain(&self)->bool {self.terrain_ready && !self.disabled.contains("地形")}
+    fn orison_uv(&self)->Option<UV>{
+        if self.body!="crusader"{return None;}
+        self.sites.iter().find(|s|s["id"]=="crusader:465").map(position)
+    }
+    pub fn orison(&mut self){
+        let Some([u,v])=self.orison_uv() else{return;};
+        let (mut west,mut east,mut north,mut south)=(u,u,v,v);
+        for site in &self.sites {
+            if !matches!(string(site,"id"),"crusader:148"|"crusader:149"|"crusader:150"|
+                "crusader:151"|"crusader:187"|"crusader:466"){continue;}
+            let [x,y]=position(site);
+            let x=u+diff(x-u);
+            west=west.min(x); east=east.max(x); north=north.min(y); south=south.max(y);
+        }
+        let [w,h]=self.size.map(f64::from);
+        let left=if self.preview() && !self.mini{380.}else{0.};
+        let right=74.;
+        let width=w-left-right;
+        let label=(width*0.23).min(230.);
+        let top=if self.active(){180.}else{112.};
+        let bottom=112.;
+        let span=((width-2.*label)/(east-west)).min(2.*(h-top-bottom)/(south-north));
+        self.camera.zoom=(span/w.min(2.*h)).clamp(1.,1024.);
+        self.camera.center=[(west+east)*0.5+(right-left)*0.5/self.span(),
+                            (north+south)*0.5+(bottom-top)/self.span()];
+        self.camera.follow=false; self.spread.clear(); self.limit();
+    }
+    pub fn base_layer(&self)->&'static str {if self.body=="crusader"{"云层"}else{"地形"}}
+    pub fn show_terrain(&self)->bool {self.terrain_ready && !self.disabled.contains(self.base_layer())}
     fn grid(&self,c:&Canvas){
         let [w,h]=self.size; let span=self.span() as f32;
         let [uc,vc]=self.camera.center;
@@ -243,6 +271,32 @@ impl Map {
             let mut t=y+(top+span*0.25-y).rem_euclid(d);
             while t<y+th{c.line(&[[0.,t],[w,t]],0x44c1dfeb,1.,false);t+=d;}
         }
+    }
+    fn orison_rings(&self,c:&Canvas)->Vec<(&'static str,[XY;8])>{
+        let mut labels=Vec::new();
+        let Some(origin)=self.orison_uv() else{return labels;};
+        let [x,y]=self.screen(origin);
+        let scale=self.span()/TAU;
+        let px_per_km=1000.*scale/self.radius;
+        if px_per_km<1. || !inside([x,y],self.bounds()){return labels;}
+        let [w,h]=self.size;
+        let far=x.max(w-x).hypot(y.max(h-y)) as f64;
+        let lat=(0.5-origin[1])*PI;
+        let (s,cos)=lat.sin_cos();
+        for (km,text) in [(10.,"10 km"),(25.,"25 km"),(50.,"50 km"),(100.,"100 km")] {
+            if km*px_per_km<44. || km*px_per_km>far{continue;}
+            let (sd,cd)=(km*1000./self.radius).sin_cos();
+            // Spherical destinations, all on the same unwrapped map copy as Orison.
+            let ring:[XY;129]=std::array::from_fn(|i|{
+                let (east,north)=(TAU*i as f64/128.).sin_cos();
+                let phi=(s*cd+cos*sd*north).asin();
+                let dl=(sd*east).atan2(cos*cd-s*sd*north);
+                [x+(dl*scale) as f32,y-((phi-lat)*scale) as f32]
+            });
+            c.line(&ring,if self.show_terrain(){0x91603e64}else{0x59add5e2},1.,false);
+            labels.push((text,[0,64,16,112,48,80,32,96].map(|i|ring[i])));
+        }
+        labels
     }
     fn site(&self,i:usize)->&Value {if i<self.sites.len(){&self.sites[i]}else{&self.marks[i-self.sites.len()]}}
     fn symbol(&self,c:&Canvas,pos:XY,i:usize,spread:bool){
@@ -369,6 +423,7 @@ impl Map {
         let bounds=self.bounds();
         c.clip_rect(bounds);
         self.grid(c);
+        let rings=self.orison_rings(c);
         c.reset_clip();
         for (i,s) in self.sites.iter().chain(self.marks.iter()).enumerate() {
             if s["body"]!=self.body {continue;}
@@ -389,6 +444,17 @@ impl Map {
         }
         self.draw_routes(c,&mut space);
         if !self.disabled.contains("地名"){self.names(c,&mut space);}
+        for (text,anchors) in rings {
+            let width=c.width(text,11.,false)+8.;
+            for p in anchors {
+                if !inside(p,bounds){continue;}
+                if let Some((_,rect))=space.place(p,[width,16.],4.,Some(2)){
+                    c.rect(rect,3.,0xc51c1b18);
+                    c.center([rect[0]+width*0.5,rect[1]+8.],text,11.,0xbfc1dfe9,false);
+                    break;
+                }
+            }
+        }
         for (_,pos,base) in &self.spread{c.line(&[*pos,*base],WHITE,1.,false);}
         for &(i,pos,_) in &self.spread{self.symbol(c,pos,i,true);}
     }

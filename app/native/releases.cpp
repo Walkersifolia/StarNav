@@ -46,7 +46,7 @@ bool publisher(const wchar_t* path,const char* fingerprint){
 
 using Sink=int (*)(void*,const BYTE*,size_t);
 extern "C" int release_get(const wchar_t* host,const wchar_t* path,void* context,Sink sink){
-    Internet session{WinHttpOpen(L"NyxI",WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,nullptr,nullptr,0)};
+    Internet session{WinHttpOpen(L"StarNav",WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,nullptr,nullptr,0)};
     if(!session)return -1;
     Internet connection{WinHttpConnect(session,host,INTERNET_DEFAULT_HTTPS_PORT,0)};
     if(!connection)return -1;

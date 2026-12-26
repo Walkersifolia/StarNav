@@ -1,4 +1,4 @@
-//! GitHub Releases. Local builds do not assume a public repository or signer.
+//! GitHub Releases. The build script selects the repository and optional signer.
 use crate::{map::{items,string},service::{bin,Event}};
 use serde_json::{Value,json};
 use std::{ffi::c_void,fs::{self,File},io::Write,os::windows::ffi::OsStrExt,path::PathBuf,sync::{Arc,atomic::{AtomicBool,Ordering},mpsc::Sender},thread};
@@ -38,14 +38,21 @@ fn get(host:&str,path:&str,to:&mut dyn Write,progress:Option<(&Sender<Event>,&At
     let mut d=Download{to,progress,received:0,error:None};
     let code=unsafe{release_get(wide(host).as_ptr(),wide(path).as_ptr(),(&mut d as *mut Download<'_>).cast(),write_chunk)};
     if let Some(err)=d.error{return Err(err);}
-    match code{200=>Ok(d.received),-1=>Err("无法连接发布站".into()),-2=>Err("已取消".into()),_=>Err(format!("下载失败（HTTP {code}）"))}
+    match code{
+        200=>Ok(d.received),-1=>Err("无法连接 GitHub".into()),-2=>Err("已取消".into()),
+        404 if d.progress.is_none()=>Err("暂时没有可公开读取的正式版".into()),
+        _ if d.progress.is_none()=>Err(format!("检查更新失败（HTTP {code}）")),
+        _=>Err(format!("下载失败（HTTP {code}）")),
+    }
 }
 fn version(v:&str)->Option<[u32;3]>{v.split('.').map(str::parse).collect::<Result<Vec<_>,_>>().ok()?.try_into().ok()}
 fn latest()->Result<Option<Offer>,String>{
     let mut bytes=Vec::new();get("api.github.com",&format!("/repos/{REPOSITORY}/releases/latest"),&mut bytes,None)?;
     let data:Value=serde_json::from_slice(&bytes).map_err(|e|e.to_string())?;
     let tag=string(&data,"tag_name");let number=tag.strip_prefix('v').unwrap_or(tag);
-    if data["draft"]!=false || data["prerelease"]!=false || version(number)<=version(VERSION){return Ok(None);}
+    if data["draft"]!=false || data["prerelease"]!=false {return Ok(None);}
+    let published=version(number).ok_or("无法识别正式版版本号")?;
+    if Some(published)<=version(VERSION){return Ok(None);}
     let name=INSTALLER.replace("{version}",number);let path=format!("/{REPOSITORY}/releases/download/{tag}/{name}");
     let mut result=Offer{id:data["id"].as_u64().ok_or("版本信息不完整")?,tag:tag.into(),version:number.into(),
         notes:string(&data,"body").trim().into(),asset:0,size:0,path,digest:String::new()};
@@ -77,11 +84,13 @@ fn download(offer:&Offer,tx:&Sender<Event>,cancel:&AtomicBool)->Result<PathBuf,S
     same()?;Ok(path)
 }
 #[derive(Default)]
-pub struct Updates {pub pending:Option<Offer>,pub shown:Option<Offer>,pub busy:bool,cancel:Option<Arc<AtomicBool>>}
+pub struct Updates {pub pending:Option<Offer>,pub shown:Option<Offer>,pub busy:bool,pub manual:bool,cancel:Option<Arc<AtomicBool>>}
 impl Updates {
     pub fn check(&mut self,tx:Sender<Event>,manual:bool)->Result<(),String>{
         if REPOSITORY.is_empty(){return if manual{Err("开发版暂未开放更新".into())}else{Ok(())};}
-        if !self.busy && self.shown.is_none(){self.busy=true;thread::spawn(move||{let _=tx.send(Event::Checked(latest(),manual));});} Ok(())
+        // A manual click during the startup request should also get its result.
+        self.manual|=manual;
+        if !self.busy && self.shown.is_none(){self.busy=true;thread::spawn(move||{let _=tx.send(Event::Checked(latest()));});} Ok(())
     }
     pub fn install(&mut self,tx:Sender<Event>){
         if let Some(offer)=self.shown.clone().filter(|v|v.installable() && !self.busy){
