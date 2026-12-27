@@ -14,6 +14,7 @@ pub fn worker()->i32 {
 #[derive(Default)]
 pub struct Reader {
     command:Option<ChildStdin>, generation:u64, previous:i64, suspect:bool,
+    worker:Option<thread::JoinHandle<()>>,
     pub status:String, model:String, pub details:Option<Value>,
 }
 impl Reader {
@@ -33,7 +34,7 @@ impl Reader {
         self.suspect=false;self.model.clear();self.status="正在开启定位".into();
         let generation=self.generation;
         let out=child.stdout.take().unwrap();
-        thread::spawn(move||{
+        self.worker=Some(thread::spawn(move||{
             for line in BufReader::new(out).lines(){
                 match line {
                     Ok(line)=>if tx.send(Event::Frame(generation,line)).is_err(){break},
@@ -42,7 +43,7 @@ impl Reader {
             }
             let result=child.wait().map(|s|s.success()).unwrap_or(false);
             let _=tx.send(Event::Stopped(generation,result));
-        });
+        }));
         Ok(())
     }
     pub fn inspect(&mut self,enabled:bool)->Result<(),String>{
@@ -53,6 +54,11 @@ impl Reader {
         Ok(())
     }
     pub fn stop(&mut self){self.command=None;self.details=None;self.model.clear();self.status.clear();}
+    pub fn finish_for_update(&mut self){
+        // PanelReader closes the OCR process (also StarNav.exe) before it exits.
+        self.stop();
+        if let Some(worker)=self.worker.take(){let _=worker.join();}
+    }
     pub fn summary(&self)->String{
         let mut s=self.model.clone();
         if let Some(d)=&self.details{

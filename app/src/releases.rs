@@ -1,16 +1,18 @@
 //! GitHub Releases. The build script selects the repository and optional signer.
 use crate::{map::{items,string},service::{bin,Event}};
+use base64::{engine::general_purpose::STANDARD,Engine};
 use serde_json::{Value,json};
 use std::{ffi::c_void,fs::{self,File},io::Write,os::windows::ffi::OsStrExt,path::PathBuf,sync::{Arc,atomic::{AtomicBool,Ordering},mpsc::Sender},thread};
 
 const REPOSITORY:&str=match option_env!("STARNAV_RELEASE_REPOSITORY"){Some(repo)=>repo,None=>""};
-const INSTALLER:&str="StarNav-{version}-Setup.exe";
 const PUBLISHER:&str=match option_env!("STARNAV_PUBLISHER_SHA256"){Some(cert)=>cert,None=>""};
+const PROJECT_CERT:&str=match option_env!("STARNAV_PROJECT_CERT"){Some(cert)=>cert,None=>""};
 const VERSION:&str=env!("CARGO_PKG_VERSION");
 
 extern "C" {
     fn release_get(host:*const u16,path:*const u16,context:*mut c_void,sink:extern "C" fn(*mut c_void,*const u8,usize)->i32)->i32;
-    fn release_verify(path:*const u16,sha:*const u8,signer:*const u8)->i32;
+    fn release_verify(path:*const u16,sha:*const u8,signer:*const u8,cert:*const u8,len:u32)->i32;
+    fn wait_for_setup(pid:u32);
 }
 #[derive(Clone,PartialEq)]
 pub struct Offer { id:u64,tag:String,version:String,notes:String,asset:u64,size:u64,path:String,digest:String }
@@ -21,7 +23,8 @@ impl Offer {
     }
     pub fn message(&self)->Value {
         json!({"event":"release","title":format!("{VERSION} → {}",self.version),"page":format!("https://github.com/{REPOSITORY}/releases/tag/{}",self.tag),
-               "notes":if self.notes.is_empty(){"没有更新说明"}else{&self.notes},"repository":REPOSITORY,"size":self.size,"install":self.installable()})
+               "notes":if self.notes.is_empty(){"没有更新说明"}else{&self.notes},"repository":REPOSITORY,"size":self.size,
+               "package":if self.path.ends_with("-Setup.exe"){"完整安装包"}else{"增量更新"},"install":self.installable()})
     }
 }
 struct Download<'a>{to:&'a mut dyn Write,progress:Option<(&'a Sender<Event>,&'a AtomicBool,u64)>,received:u64,error:Option<String>}
@@ -53,19 +56,32 @@ fn latest()->Result<Option<Offer>,String>{
     if data["draft"]!=false || data["prerelease"]!=false {return Ok(None);}
     let published=version(number).ok_or("无法识别正式版版本号")?;
     if Some(published)<=version(VERSION){return Ok(None);}
-    let name=INSTALLER.replace("{version}",number);let path=format!("/{REPOSITORY}/releases/download/{tag}/{name}");
+    // Pick the exact installed-version patch or the full package before asking.
+    let assets=items(&data,"assets");
+    let patch=format!("StarNav-{number}-from-{VERSION}.exe");
+    let name=if assets.iter().any(|a|a["name"]==patch && a["state"]=="uploaded"){
+        patch
+    }else{format!("StarNav-{number}-Setup.exe")};
+    let path=format!("/{REPOSITORY}/releases/download/{tag}/{name}");
     let mut result=Offer{id:data["id"].as_u64().ok_or("版本信息不完整")?,tag:tag.into(),version:number.into(),
         notes:string(&data,"body").trim().into(),asset:0,size:0,path,digest:String::new()};
-    if INSTALLER.contains("{version}"){
-        for entry in items(&data,"assets"){
-            if entry["name"]==name && entry["state"]=="uploaded" && entry["browser_download_url"]==format!("https://github.com{}",result.path){
-                result.asset=entry["id"].as_u64().unwrap_or_default();result.size=entry["size"].as_u64().unwrap_or_default();
-                result.digest=string(entry,"digest").strip_prefix("sha256:").unwrap_or("").to_owned();break;
-            }
+    for entry in assets{
+        if entry["name"]==name && entry["state"]=="uploaded" && entry["browser_download_url"]==format!("https://github.com{}",result.path){
+            result.asset=entry["id"].as_u64().unwrap_or_default();result.size=entry["size"].as_u64().unwrap_or_default();
+            result.digest=string(entry,"digest").strip_prefix("sha256:").unwrap_or("").to_owned();break;
         }
     }
     Ok(Some(result))
 }
+fn package(version:&str)->PathBuf {bin().join("updates").join(format!("StarNav-{version}.exe"))}
+
+pub fn finish_update(pid:u32){
+    thread::spawn(move||{
+        unsafe{wait_for_setup(pid);}
+        let _=fs::remove_file(package(VERSION));
+    });
+}
+
 fn download(offer:&Offer,tx:&Sender<Event>,cancel:&AtomicBool)->Result<PathBuf,String>{
     let same=||->Result<(),String>{
         if cancel.load(Ordering::Relaxed){return Err("已取消".into());}
@@ -73,15 +89,21 @@ fn download(offer:&Offer,tx:&Sender<Event>,cancel:&AtomicBool)->Result<PathBuf,S
     };
     same()?;
     let folder=bin().join("updates");fs::create_dir_all(&folder).map_err(|e|e.to_string())?;
-    let path=folder.join(format!("{}-{}.exe",offer.asset,crate::timing::tick()));
-    let mut file=File::create_new(&path).map_err(|e|e.to_string())?;
-    let n=get("github.com",&offer.path,&mut file,Some((tx,cancel,offer.size)))?;drop(file);
-    let _=tx.send(Event::Progress("正在核对安装包".into()));
-    let name:Vec<_>=path.as_os_str().encode_wide().chain([0]).collect();
-    if n!=offer.size || unsafe{release_verify(name.as_ptr(),offer.digest.to_ascii_lowercase().as_ptr(),PUBLISHER.to_ascii_lowercase().as_ptr())}==0{
-        return Err("安装包或签名不匹配，未安装".into());
-    }
-    same()?;Ok(path)
+    let path=package(&offer.version);
+    let mut file=File::create(&path).map_err(|e|e.to_string())?;
+    let result=get("github.com",&offer.path,&mut file,Some((tx,cancel,offer.size)));
+    drop(file);
+    result.and_then(|n|{
+        let _=tx.send(Event::Progress("正在核对安装包".into()));
+        let name:Vec<_>=path.as_os_str().encode_wide().chain([0]).collect();
+        let cert=STANDARD.decode(PROJECT_CERT).map_err(|e|e.to_string())?;
+        if n!=offer.size || unsafe{release_verify(name.as_ptr(),offer.digest.to_ascii_lowercase().as_ptr(),
+            PUBLISHER.to_ascii_lowercase().as_ptr(),cert.as_ptr(),cert.len() as u32)}==0{
+            return Err("安装包或签名不匹配，未安装".into());
+        }
+        same()
+    }).inspect_err(|_|{let _=fs::remove_file(&path);})?;
+    Ok(path)
 }
 #[derive(Default)]
 pub struct Updates {pub pending:Option<Offer>,pub shown:Option<Offer>,pub busy:bool,pub manual:bool,cancel:Option<Arc<AtomicBool>>}

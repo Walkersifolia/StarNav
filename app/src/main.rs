@@ -139,7 +139,7 @@ impl App {
             self.map.terrain_ready=false;
             w.set_tip("".into());w.set_terrain(Default::default());w.set_orison_clouds(Default::default());
             self.chart_layers(w);
-            if id=="crusader"{load_map(w,id,"orison.png");}
+            if id=="crusader"{load_map(w,id,"orison.webp");}
             if let Some(image)=map.terrain.as_deref(){load_map(w,id,image);}
         }
         if animate && page==SURFACE && id=="crusader"{self.map.orison();}
@@ -269,7 +269,7 @@ impl App {
             "release"=>{
                 self.release_page=string(&v,"page").into();w.set_release(string(&v,"title").into()); w.set_notes(string(&v,"notes").into());
                 let size=v["size"].as_f64().unwrap();
-                let action=if v["install"]==true{format!("下载 {:.1} MiB，安装后重启导航软件",size/1048576.)}else{"仅可查看发布页".into()};
+                let action=if v["install"]==true{format!("{} {:.1} MiB · 安装后重启星纬",string(&v,"package"),size/1048576.)}else{"仅可查看发布页".into()};
                 w.set_download(format!("GitHub · {}\n{action}",string(&v,"repository")).into());
                 w.set_installable(v["install"]==true); w.set_progress("".into()); self.sheet(w,"update");
             }
@@ -285,19 +285,19 @@ fn load_map(w:&Navigation,body:&'static str,name:&'static str){
     let weak=w.as_weak();
     std::thread::spawn(move||{
         let terrain=name!="wetland.png";
-        let result=Raster::read(&service::bin().join("data").join(name)).map(|r|r.prepare(name=="terrain.png"));
+        let result=Raster::read(&service::bin().join("data").join(name),name=="terrain.png");
         let _=weak.upgrade_in_event_loop(move |w|with_app(|a|{
             match result {
                 Ok(_) if terrain && a.map.body!=body=>return,
-                Ok(pixels) if name=="orison.png"=>{
-                    w.set_orison_clouds(slint::Image::from_rgba8(pixels));
+                Ok(pixels) if name=="orison.webp"=>{
+                    w.set_orison_clouds(pixels.image());
                     return;
                 }
                 Ok(pixels) if terrain=>{
-                    w.set_terrain(slint::Image::from_rgba8(pixels));
+                    w.set_terrain(pixels.image());
                     a.map.terrain_ready=true;
                 }
-                Ok(wet)=>w.set_wetland(slint::Image::from_rgba8(wet)),
+                Ok(wet)=>w.set_wetland(wet.image()),
                 Err(e)=>a.notify(&w,&format!("{name}：{e}"),4500),
             }
             a.draw(&w);
@@ -306,8 +306,13 @@ fn load_map(w:&Navigation,body:&'static str,name:&'static str){
 }
 
 fn main()->Result<(),slint::PlatformError>{
-    if std::env::args_os().nth(1).is_some_and(|arg|arg=="--ocr-rows"){
-        std::process::exit(reader::worker());
+    let mut args=std::env::args_os().skip(1);
+    match args.next().as_deref().and_then(|a|a.to_str()){
+        Some("--ocr-rows")=>std::process::exit(reader::worker()),
+        Some("--finish-update")=>{
+            if let Some(pid)=args.next().and_then(|n|n.to_str()?.parse().ok()){releases::finish_update(pid);}
+        }
+        _=>{}
     }
     run_ui()
 }

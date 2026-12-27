@@ -1,4 +1,4 @@
-// Native equivalents of the Windows download, file digest and publisher checks in releases.py.
+// WinHTTP and Authenticode for StarNav's own release packages.
 #define NOMINMAX
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -23,23 +23,58 @@ bool hex_match(const BYTE* digest,const char* expected){
     }
     return true;
 }
-bool publisher(const wchar_t* path,const char* fingerprint){
+HRESULT WINAPI project_policy(PCRYPT_PROVIDER_DATA,DWORD error,DWORD,DWORD count,
+        PWTD_GENERIC_CHAIN_POLICY_SIGNER_INFO* signers,void*){
+    if(error)return HRESULT_FROM_WIN32(error);
+    if(!count || !signers[0]->pChainContext)return TRUST_E_NOSIGNATURE;
+    AUTHENTICODE_EXTRA_CERT_CHAIN_POLICY_PARA extra{};
+    extra.cbSize=sizeof(extra);extra.pSignerInfo=signers[0]->pMsgSignerInfo;
+    CERT_CHAIN_POLICY_PARA para{};para.cbSize=sizeof(para);para.pvExtraPolicyPara=&extra;
+    CERT_CHAIN_POLICY_STATUS status{};status.cbSize=sizeof(status);
+    if(!CertVerifyCertificateChainPolicy(CERT_CHAIN_POLICY_AUTHENTICODE,
+            signers[0]->pChainContext,&para,&status))return TRUST_E_SUBJECT_NOT_TRUSTED;
+    return status.dwError;
+}
+bool publisher(const wchar_t* path,const char* fingerprint,const BYTE* projectCert,DWORD length){
     WINTRUST_FILE_INFO file{};file.cbStruct=sizeof(file);file.pcwszFilePath=path;
     WINTRUST_DATA ctx{};ctx.cbStruct=sizeof(ctx);ctx.dwUIChoice=WTD_UI_NONE;
     ctx.dwUnionChoice=WTD_CHOICE_FILE;ctx.pFile=&file;ctx.dwStateAction=WTD_STATEACTION_VERIFY;
     GUID policy=WINTRUST_ACTION_GENERIC_VERIFY_V2;
+    HCERTSTORE roots=nullptr;
+    WTD_GENERIC_CHAIN_POLICY_CREATE_INFO chain{};chain.cbStruct=sizeof(chain);
+    WTD_GENERIC_CHAIN_POLICY_DATA local{};local.cbStruct=sizeof(local);
+    CERT_CHAIN_PARA params{};params.cbSize=sizeof(params);
+    char purpose[]="1.3.6.1.5.5.7.3.3"; // Code Signing EKU
+    LPSTR usages[]={purpose};
+    // The project certificate belongs only to this verification, never the OS store.
+    if(length){
+        roots=CertOpenStore(CERT_STORE_PROV_MEMORY,0,0,0,nullptr);
+        if(!roots)return false;
+        CERT_CHAIN_ENGINE_CONFIG config{};config.cbSize=sizeof(config);config.hExclusiveRoot=roots;
+        if(!CertAddEncodedCertificateToStore(roots,X509_ASN_ENCODING,projectCert,length,CERT_STORE_ADD_NEW,nullptr)
+            || !CertCreateCertificateChainEngine(&config,&chain.hChainEngine)){
+            CertCloseStore(roots,0);return false;
+        }
+        params.RequestedUsage.Usage={1,usages};
+        chain.pChainPara=&params;
+        local.pSignerChainInfo=&chain;local.pfnPolicyCallback=project_policy;
+        ctx.pPolicyCallbackData=&local;
+        policy=GUID WINTRUST_ACTION_GENERIC_CHAIN_VERIFY;
+    }
     bool valid=false;
     if(WinVerifyTrust(nullptr,&policy,&ctx)==ERROR_SUCCESS){
         auto provider=WTHelperProvDataFromStateData(ctx.hWVTStateData);
         auto signer=provider?WTHelperGetProvSignerFromChain(provider,0,FALSE,0):nullptr;
         auto entry=signer?WTHelperGetProvCertFromChain(signer,0):nullptr;
         if(entry && entry->pCert){
-            auto cert=entry->pCert;BYTE sum[32];DWORD length=sizeof(sum);
+            auto cert=entry->pCert;BYTE sum[32];DWORD bytes=sizeof(sum);
             valid=CryptHashCertificate2(BCRYPT_SHA256_ALGORITHM,0,nullptr,cert->pbCertEncoded,
-                  cert->cbCertEncoded,sum,&length) && hex_match(sum,fingerprint);
+                  cert->cbCertEncoded,sum,&bytes) && hex_match(sum,fingerprint);
         }
     }
     ctx.dwStateAction=WTD_STATEACTION_CLOSE;WinVerifyTrust(nullptr,&policy,&ctx);
+    if(chain.hChainEngine)CertFreeCertificateChainEngine(chain.hChainEngine);
+    if(roots)CertCloseStore(roots,0);
     return valid;
 }
 }
@@ -63,7 +98,12 @@ extern "C" int release_get(const wchar_t* host,const wchar_t* path,void* context
     }
 }
 
-extern "C" int release_verify(const wchar_t* path,const char* sha,const char* signer){
+extern "C" void wait_for_setup(DWORD pid){
+    HANDLE process=OpenProcess(SYNCHRONIZE,FALSE,pid);
+    if(process){WaitForSingleObject(process,INFINITE);CloseHandle(process);}
+}
+
+extern "C" int release_verify(const wchar_t* path,const char* sha,const char* signer,const BYTE* cert,DWORD length){
     HANDLE file=CreateFileW(path,GENERIC_READ,FILE_SHARE_READ,nullptr,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,nullptr);
     if(file==INVALID_HANDLE_VALUE)return 0;
     BCRYPT_ALG_HANDLE alg=nullptr;BCRYPT_HASH_HANDLE hash=nullptr;
@@ -76,7 +116,7 @@ extern "C" int release_verify(const wchar_t* path,const char* sha,const char* si
         valid=BCryptHashData(hash,data.data(),n,0)==0;
     }
     BYTE digest[32];
-    valid=valid && BCryptFinishHash(hash,digest,sizeof(digest),0)==0 && hex_match(digest,sha) && publisher(path,signer);
+    valid=valid && BCryptFinishHash(hash,digest,sizeof(digest),0)==0 && hex_match(digest,sha) && publisher(path,signer,cert,length);
     if(hash)BCryptDestroyHash(hash);if(alg)BCryptCloseAlgorithmProvider(alg,0);
     CloseHandle(file);
     return valid;

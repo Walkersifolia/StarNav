@@ -1,4 +1,5 @@
-use slint::{Image, Rgba8Pixel, SharedPixelBuffer};
+use image::{ColorType, ImageDecoder, ImageReader};
+use slint::{Image, Rgb8Pixel, Rgba8Pixel, SharedPixelBuffer};
 use std::ffi::{c_char,c_void,CString};
 
 pub type XY = [f32;2];
@@ -16,25 +17,33 @@ extern "C" {
     fn canvas_clip_rect(p:Native,x:f32,y:f32,w:f32,h:f32);
 }
 
-pub struct Raster { width:i32, height:i32, pixels:Vec<u8> }
+pub enum Raster {
+    Rgb(SharedPixelBuffer<Rgb8Pixel>),
+    Rgba(SharedPixelBuffer<Rgba8Pixel>),
+}
 impl Raster {
-    pub fn read(file:&std::path::Path) -> image::ImageResult<Self> {
-        let img=image::open(file)?.into_rgba8();
-        let (width,height)=img.dimensions();
-        let pixels=img.into_raw();
-        Ok(Self{width:width as i32,height:height as i32,pixels})
-    }
-    pub fn prepare(mut self,nyx_palette:bool)->SharedPixelBuffer<Rgba8Pixel>{
-        // Undo the old Nyx I palette compression in prepare.py. Other maps and
-        // the wetland mask go to the renderer in their native colours.
+    pub fn read(file:&std::path::Path,nyx_palette:bool) -> image::ImageResult<Self> {
+        let decoder=ImageReader::open(file)?.into_decoder()?;
+        let (width,height)=decoder.dimensions();
+        // Decode each opaque 8K sheet straight into Slint's RGB buffer.
+        if decoder.color_type()==ColorType::Rgba8 {
+            let mut pixels=SharedPixelBuffer::<Rgba8Pixel>::new(width,height);
+            decoder.read_image(pixels.make_mut_bytes())?;
+            return Ok(Self::Rgba(pixels));
+        }
+        let mut pixels=SharedPixelBuffer::<Rgb8Pixel>::new(width,height);
+        decoder.read_image(pixels.make_mut_bytes())?;
         if nyx_palette {
-            for p in self.pixels.chunks_exact_mut(4) {
+            for p in pixels.make_mut_bytes().chunks_exact_mut(3) {
                 p[0]=p[0].saturating_sub(8).saturating_mul(2);
                 p[1]=((p[1] as f32-20.)/0.55).round() as u8;
                 p[2]=((p[2] as f32-28.)/0.56).round() as u8;
             }
         }
-        SharedPixelBuffer::clone_from_slice(&self.pixels,self.width as u32,self.height as u32)
+        Ok(Self::Rgb(pixels))
+    }
+    pub fn image(self)->Image{
+        match self {Self::Rgb(p)=>Image::from_rgb8(p),Self::Rgba(p)=>Image::from_rgba8(p)}
     }
 }
 

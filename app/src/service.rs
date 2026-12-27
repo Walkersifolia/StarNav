@@ -131,12 +131,24 @@ impl Session {
     }
     fn downloaded(&mut self,result:Result<PathBuf,String>){
         self.updates.busy=false;
-        if self.updates.shown.is_none(){return;}
+        if self.updates.shown.is_none(){
+            if let Ok(path)=result {let _=std::fs::remove_file(path);}
+            return;
+        }
         let result=result.and_then(|path|{
-            if self.mini || self.flight.active.is_some(){return Err("请结束导航后重新检查更新".into());}
-            std::process::Command::new(&path).current_dir(path.parent().unwrap()).spawn().map_err(|e|e.to_string())
+            if self.mini || self.flight.active.is_some(){
+                let _=std::fs::remove_file(path);
+                return Err("请结束导航后重新检查更新".into());
+            }
+            std::process::Command::new(&path).arg("--update").arg(std::process::id().to_string())
+                .current_dir(bin()).spawn().map_err(|e|{
+                    let _=std::fs::remove_file(path);e.to_string()
+                })
         });
-        match result{Ok(_)=>self.emit(json!({"event":"exit"})),Err(e)=>self.emit(json!({"event":"progress","text":e}))}
+        match result{
+            Ok(_)=>{self.reader.finish_for_update();self.emit(json!({"event":"exit"}));}
+            Err(e)=>self.emit(json!({"event":"progress","text":e}))
+        }
     }
     fn calibrate(&mut self,result:Result<Clock,String>){
         self.clock=result.unwrap_or_else(Clock::Local);
@@ -214,7 +226,11 @@ impl Session {
             }
             "context"=>{
                 let s=self.site(a)?;
-                self.emit(json!({"event":"context","name":if s.kind=="玩家"{"我的位置"}else{&s.title},"coords":s.p.coords(),"icon":s.icon}));
+                let mut coords=s.p.coords();
+                if matches!(s.kind.as_str(),"玩家"|"个人"){
+                    if let Some(h)=s.p.alt {coords.push_str(&format!("\n基准高度 {h:.0} m"));}
+                }
+                self.emit(json!({"event":"context","name":if s.kind=="玩家"{"我的位置"}else{&s.title},"coords":coords,"icon":s.icon}));
                 self.places.context=Some(s);
             }
             "share"=>{

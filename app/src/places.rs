@@ -136,7 +136,8 @@ impl Places {
     pub fn save(&self,site:&Site,title:&str,icon:u8,note:&str,category:&str)->Result<bool,String>{
         let title=title.trim();if !valid_name(title){return Err("请填写地点名称，最多 72 个字符、160 字节".into());}
         fs::create_dir_all(self.file.parent().unwrap()).map_err(|e|e.to_string())?;
-        let mut added=0;let (lat,lon)=key(site);let alt=site.p.alt.filter(|_|site.kind!="玩家");
+        // A free map point has no height. A player bookmark keeps the sampled one.
+        let mut added=0;let (lat,lon)=key(site);let alt=site.p.alt;
         let err=unsafe{add_mark(cs(&self.file.to_string_lossy()).as_ptr(),cs(title).as_ptr(),icon.into(),lat,lon,site.p.lat,site.p.lon,alt.is_some() as i32,alt.unwrap_or(0.),cs(note).as_ptr(),cs(category).as_ptr(),cs(&site.id).as_ptr(),cs(site.p.map.body.id).as_ptr(),&mut added)};
         if !err.is_null(){return Err(text(err));}Ok(added!=0)
     }
