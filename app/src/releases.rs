@@ -11,7 +11,7 @@ const VERSION:&str=env!("CARGO_PKG_VERSION");
 const RESOURCE_IDS:&str=match option_env!("STARNAV_RESOURCE_IDS"){Some(ids)=>ids,None=>"{}"};
 
 extern "C" {
-    fn release_get(host:*const u16,path:*const u16,start:u64,len:u64,context:*mut c_void,sink:extern "C" fn(*mut c_void,*const u8,usize)->i32)->i32;
+    fn release_request(host:*const u16,path:*const u16,head:i32,start:u64,len:u64,context:*mut c_void,sink:extern "C" fn(*mut c_void,*const u8,usize)->i32)->i32;
     fn release_verify(path:*const u16,sha:*const u8,signer:*const u8,cert:*const u8,len:u32)->i32;
     fn wait_for_setup(pid:u32);
 }
@@ -23,13 +23,13 @@ struct Slice {start:u64,len:u64}
 struct Part {index:u32,bytes:Slice}
 #[derive(Clone)]
 pub struct Offer {
-    tag:String,pub version:String,notes:String,asset:u64,size:u64,path:String,digest:String,
+    tag:String,pub version:String,notes:String,has_asset:bool,size:u64,path:String,digest:String,
     installer:Slice,parts:Vec<Part>,summary:String,
 }
 impl Offer {
     fn installable(&self)->bool{
         let hex=|s:&str|s.len()==64 && s.bytes().all(|b|b.is_ascii_hexdigit());
-        !self.notes.is_empty() && self.asset!=0 && hex(&self.digest) && hex(PUBLISHER)
+        !self.notes.is_empty() && self.has_asset && hex(&self.digest) && hex(PUBLISHER)
     }
     pub fn message(&self)->Value {
         json!({"event":"release","title":format!("{VERSION} → {}",self.version),"page":format!("https://github.com/{REPOSITORY}/releases/tag/{}",self.tag),
@@ -46,15 +46,19 @@ extern "C" fn write_chunk(ctx:*mut c_void,p:*const u8,n:usize)->i32{
     if let Some((tx,_,done,size))=d.progress {let _=tx.send(Event::Progress(format!("下载中  {:.0}%",(done+d.received) as f64*100./size as f64)));}
     1
 }
-fn get(host:&str,path:&str,to:&mut dyn Write,part:Option<(Slice,&Sender<Event>,&AtomicBool,u64,u64)>)->Result<(),String>{
+enum Request<'a>{Get,Head,Range(Slice,&'a Sender<Event>,&'a AtomicBool,u64,u64)}
+fn request(host:&str,path:&str,to:&mut dyn Write,method:Request<'_>)->Result<(),String>{
     let wide=|s:&str|s.encode_utf16().chain([0]).collect::<Vec<_>>();
-    let range=part.map_or(Slice{start:0,len:0},|r|r.0);
-    let progress=part.map(|(_,tx,cancel,done,size)|(tx,cancel,done,size));
+    let head=matches!(method,Request::Head);
+    let (range,progress)=match method{
+        Request::Range(bytes,tx,cancel,done,size)=>(bytes,Some((tx,cancel,done,size))),
+        _=>(Slice{start:0,len:0},None),
+    };
     let mut d=Download{to,progress,received:0,error:None};
-    let code=unsafe{release_get(wide(host).as_ptr(),wide(path).as_ptr(),range.start,range.len,(&mut d as *mut Download<'_>).cast(),write_chunk)};
+    let code=unsafe{release_request(wide(host).as_ptr(),wide(path).as_ptr(),head as i32,range.start,range.len,(&mut d as *mut Download<'_>).cast(),write_chunk)};
     if let Some(err)=d.error{return Err(err);}
     match code{
-        200 if part.is_some() && d.received!=range.len=>Err("更新下载未完成".into()),
+        200 if progress.is_some() && d.received!=range.len=>Err("更新下载未完成".into()),
         200=>Ok(()),-1=>Err("无法连接 GitHub".into()),-2=>Err("已取消".into()),
         -3=>Err("当前连接无法分段下载，请从发布页安装".into()),
         404 if d.progress.is_none()=>Err("暂时没有可公开读取的正式版".into()),
@@ -62,25 +66,62 @@ fn get(host:&str,path:&str,to:&mut dyn Write,part:Option<(Slice,&Sender<Event>,&
         _=>Err(format!("下载失败（HTTP {code}）")),
     }
 }
+fn metadata(host:&str,path:&str,method:Request<'_>)->Result<String,String>{
+    let mut bytes=Vec::new();
+    request(host,path,&mut bytes,method)?;
+    String::from_utf8(bytes).map_err(|e|e.to_string())
+}
 fn version(v:&str)->Option<[u32;3]>{v.split('.').map(str::parse).collect::<Result<Vec<_>,_>>().ok()?.try_into().ok()}
+
+// The feed includes prereleases. Only /releases/latest selects the version.
+fn feed_notes(tag:&str)->Option<String>{
+    let xml=metadata("github.com",&format!("/{REPOSITORY}/releases.atom"),Request::Get).ok()?;
+    let feed=roxmltree::Document::parse(&xml).ok()?;
+    let page=format!("https://github.com/{REPOSITORY}/releases/tag/{tag}");
+    let mut entries=feed.root_element().children().filter(|e|e.has_tag_name("entry") &&
+        e.children().any(|l|l.has_tag_name("link") && l.attribute("href")==Some(page.as_str())));
+    let entry=entries.next()?;
+    if entries.next().is_some(){return None;}
+    let content=entry.children().find(|n|n.has_tag_name("content"))?;
+    let text=content.text()?.trim();
+    if content.attribute("type")!=Some("html"){return Some(text.into());}
+    let lines=text.replace("<li>","\n- ").replace("<p>","\n").replace("<br>","\n").replace("<br/>","\n");
+    let plain=regex::Regex::new("<[^>]*>").unwrap().replace_all(&lines,"");
+    Some(plain.lines().map(str::trim).filter(|s|!s.is_empty()).collect::<Vec<_>>().join("\n")
+        .replace("&lt;","<").replace("&gt;",">").replace("&quot;","\"").replace("&#39;","'").replace("&amp;","&"))
+}
 fn latest()->Result<Check,String>{
-    let mut bytes=Vec::new();get("api.github.com",&format!("/repos/{REPOSITORY}/releases/latest"),&mut bytes,None)?;
-    let data:Value=serde_json::from_slice(&bytes).map_err(|e|e.to_string())?;
-    let tag=string(&data,"tag_name");let number=tag.strip_prefix('v').unwrap_or(tag);
-    if data["draft"]!=false || data["prerelease"]!=false {return Err("暂时没有正式版".into());}
+    let api=metadata("api.github.com",&format!("/repos/{REPOSITORY}/releases/latest"),Request::Get)
+        .ok().and_then(|json|serde_json::from_str::<Value>(&json).ok());
+    let tag=if let Some(data)=&api{
+        if data["draft"]!=false || data["prerelease"]!=false {return Err("暂时没有正式版".into());}
+        string(data,"tag_name").to_owned()
+    }else{
+        let location=metadata("github.com",&format!("/{REPOSITORY}/releases/latest"),Request::Head)?;
+        let path=location.strip_prefix("https://github.com").unwrap_or(&location);
+        path.strip_prefix(&format!("/{REPOSITORY}/releases/tag/")).ok_or("无法读取正式版地址")?.to_owned()
+    };
+    let number=tag.strip_prefix('v').ok_or("无法识别正式版版本号")?;
     let published=version(number).ok_or("无法识别正式版版本号")?;
+    let notes=match &api{
+        Some(data)=>string(data,"body").trim().to_owned(),
+        None=>feed_notes(&tag).unwrap_or_default(),
+    };
     match Some(published).cmp(&version(VERSION)){
-        std::cmp::Ordering::Equal=>return Ok(Check::Current(string(&data,"body").trim().into())),
+        std::cmp::Ordering::Equal=>return Ok(Check::Current(notes)),
         std::cmp::Ordering::Less=>return Ok(Check::Ahead(number.into())),
         std::cmp::Ordering::Greater=>{}
     }
     // The tag holds the byte index for the single installer attached to this release.
     let name=format!("StarNav-{number}-Setup.exe");
     let path=format!("/{REPOSITORY}/releases/download/{tag}/{name}");
-    let asset=items(&data,"assets").iter().find(|a|a["name"]==name && a["state"]=="uploaded"
-        && a["browser_download_url"]==format!("https://github.com{path}")).and_then(|a|a["id"].as_u64()).unwrap_or_default();
+    let has_asset=match &api{
+        Some(data)=>items(data,"assets").iter().any(|a|a["name"]==name && a["state"]=="uploaded"
+            && a["browser_download_url"]==format!("https://github.com{path}") && a["id"].as_u64().is_some_and(|id|id!=0)),
+        None=>metadata("github.com",&path,Request::Head)?.starts_with("https://release-assets.githubusercontent.com/"),
+    };
     let mut index=Vec::new();
-    get("raw.githubusercontent.com",&format!("/{REPOSITORY}/refs/tags/{tag}/app/update.json"),&mut index,None)?;
+    request("raw.githubusercontent.com",&format!("/{REPOSITORY}/refs/tags/{tag}/app/update.json"),&mut index,Request::Get)?;
     let catalogue:Value=serde_json::from_slice(&index).map_err(|e|e.to_string())?;
     let installed:Value=serde_json::from_str(RESOURCE_IDS).map_err(|e|e.to_string())?;
     let field=|v:&Value,k:&str|v[k].as_u64().ok_or("无法读取更新目录");
@@ -103,8 +144,8 @@ fn latest()->Result<Check,String>{
     if maps>0{summary.push_str(&format!("、{maps} 项地图数据"));}
     if model{summary.push_str("、定位组件");}
     if libraries{summary.push_str("、运行库");}
-    Ok(Check::New(Offer{tag:tag.into(),version:number.into(),notes:string(&data,"body").trim().into(),
-        asset,size,path,digest:string(&catalogue,"digest").into(),installer,parts,summary}))
+    Ok(Check::New(Offer{version:number.into(),tag,notes,has_asset,size,path,
+        digest:string(&catalogue,"digest").into(),installer,parts,summary}))
 }
 fn package(version:&str)->PathBuf {bin().join("updates").join(format!("StarNav-{version}.exe"))}
 
@@ -123,7 +164,7 @@ fn download(offer:&Offer,path:&Path,tx:&Sender<Event>,cancel:&AtomicBool)->Resul
     // The offer already names the exact tag and installer the player chose.
     fs::create_dir_all(path.parent().unwrap()).map_err(|e|e.to_string())?;
     let mut file=File::create(path).map_err(|e|e.to_string())?;
-    get("github.com",&offer.path,&mut file,Some((offer.installer,tx,cancel,0,offer.size)))?;
+    request("github.com",&offer.path,&mut file,Request::Range(offer.installer,tx,cancel,0,offer.size))?;
     drop(file);
     if cancel.load(Ordering::Relaxed){return Err("已取消".into());}
     let name:Vec<_>=path.as_os_str().encode_wide().chain([0]).collect();
@@ -137,7 +178,7 @@ fn download(offer:&Offer,path:&Path,tx:&Sender<Event>,cancel:&AtomicBool)->Resul
     for part in &offer.parts{
         if cancel.load(Ordering::Relaxed){return Err("已取消".into());}
         data.write_all(&part.index.to_le_bytes()).map_err(|e|e.to_string())?;
-        get("github.com",&offer.path,&mut data,Some((part.bytes,tx,cancel,done,offer.size)))?;
+        request("github.com",&offer.path,&mut data,Request::Range(part.bytes,tx,cancel,done,offer.size))?;
         done+=part.bytes.len;
     }
     let _=tx.send(Event::Progress("正在准备安装…".into()));

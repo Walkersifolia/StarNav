@@ -80,18 +80,35 @@ bool publisher(const wchar_t* path,const char* fingerprint,const BYTE* projectCe
 }
 
 using Sink=int (*)(void*,const BYTE*,size_t);
-extern "C" int release_get(const wchar_t* host,const wchar_t* path,ULONGLONG start,ULONGLONG length,void* context,Sink sink){
+extern "C" int release_request(const wchar_t* host,const wchar_t* path,int head,ULONGLONG start,ULONGLONG length,void* context,Sink sink){
     Internet session{WinHttpOpen(L"StarNav",WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,nullptr,nullptr,0)};
     if(!session)return -1;
     Internet connection{WinHttpConnect(session,host,INTERNET_DEFAULT_HTTPS_PORT,0)};
     if(!connection)return -1;
-    Internet request{WinHttpOpenRequest(connection,L"GET",path,nullptr,nullptr,nullptr,WINHTTP_FLAG_SECURE)};
+    Internet request{WinHttpOpenRequest(connection,head?L"HEAD":L"GET",path,nullptr,nullptr,nullptr,WINHTTP_FLAG_SECURE)};
+    if(!request)return -1;
+    if(head){
+        DWORD policy=WINHTTP_OPTION_REDIRECT_POLICY_NEVER;
+        if(!WinHttpSetOption(request,WINHTTP_OPTION_REDIRECT_POLICY,&policy,sizeof(policy)))return -1;
+    }
     std::wstring range;
     if(length)range=L"Range: bytes="+std::to_wstring(start)+L"-"+std::to_wstring(start+length-1)+L"\r\n";
-    if(!request || !WinHttpSendRequest(request,length?range.c_str():nullptr,DWORD(range.size()),nullptr,0,0,0)
+    if(!WinHttpSendRequest(request,length?range.c_str():nullptr,DWORD(range.size()),nullptr,0,0,0)
         || !WinHttpReceiveResponse(request,nullptr))return -1;
     DWORD code=0,size=sizeof(code);
     if(!WinHttpQueryHeaders(request,WINHTTP_QUERY_STATUS_CODE|WINHTTP_QUERY_FLAG_NUMBER,nullptr,&code,&size,nullptr))return -1;
+    if(head){
+        if(code!=301 && code!=302 && code!=303 && code!=307 && code!=308)return int(code);
+        DWORD bytes=0;
+        WinHttpQueryHeaders(request,WINHTTP_QUERY_LOCATION,nullptr,nullptr,&bytes,nullptr);
+        std::vector<wchar_t> location(bytes/sizeof(wchar_t));
+        if(!WinHttpQueryHeaders(request,WINHTTP_QUERY_LOCATION,nullptr,location.data(),&bytes,nullptr))return -1;
+        int chars=int(bytes/sizeof(wchar_t));
+        int count=WideCharToMultiByte(CP_UTF8,0,location.data(),chars,nullptr,0,nullptr,nullptr);
+        std::string url(count,'\0');
+        WideCharToMultiByte(CP_UTF8,0,location.data(),chars,url.data(),count,nullptr,nullptr);
+        return sink(context,reinterpret_cast<const BYTE*>(url.data()),url.size())?200:-2;
+    }
     if(length && code==200)return -3;
     if(code!=(length?206u:200u))return int(code);
     std::vector<BYTE> data(64*1024);

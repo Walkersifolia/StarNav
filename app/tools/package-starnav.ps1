@@ -3,11 +3,13 @@ using namespace System.Security.Cryptography.X509Certificates
 using namespace System.IO.Compression
 
 # PowerShell 7 on Windows. Use the existing runtime assets and rebuild the product.
-param([string]$Repository='Walkersifolia/StarNav', [string]$RuntimeDirectory='StarNav')
+param([string]$Repository='Walkersifolia/StarNav', [string]$RuntimeDirectory='StarNav',
+      [string]$ProgramDirectory=$RuntimeDirectory)
 $ErrorActionPreference = 'Stop'
 $app = Split-Path -Parent $PSScriptRoot
 $project = Split-Path -Parent $app
 $runtime = Join-Path $project $RuntimeDirectory
+$programRoot = Join-Path $project $ProgramDirectory
 $work = Join-Path $app 'target\scratch'
 $env:TEMP = $env:TMP = $env:TMPDIR = $work
 $null = [IO.Directory]::CreateDirectory($work)
@@ -65,8 +67,8 @@ $output = [IO.File]::Create($payload)
 $headers = [IO.BinaryReader]::new($output)
 $zip = [ZipArchive]::new($output, [ZipArchiveMode]::Create, $true)
 $parts = [ordered]@{}
-function Add-PayloadEntry([string]$relative) {
-    $src = [IO.File]::OpenRead((Join-Path $runtime $relative))
+function Add-PayloadEntry([string]$relative, [string]$root) {
+    $src = [IO.File]::OpenRead((Join-Path $root $relative))
     $length = $src.Length
     $header = $output.Position
     $level = if ($relative -match '\.(webp|png)$') { [CompressionLevel]::NoCompression } else { [CompressionLevel]::Optimal }
@@ -88,13 +90,13 @@ function Add-PayloadEntry([string]$relative) {
         id=[Convert]::ToHexString([SHA256]::HashData($bytes)).ToLowerInvariant()
     }
 }
-foreach ($path in $assets) { Add-PayloadEntry $path }
+foreach ($path in $assets) { Add-PayloadEntry $path $runtime }
 $ids = @{}
 foreach ($path in $assets) { $ids[$path] = $parts[$path].id }
 $env:STARNAV_RESOURCE_IDS = ConvertTo-Json -InputObject $ids -Compress
-& "$PSScriptRoot\build-starnav.ps1" -ProgramOnly -Runtime $RuntimeDirectory -Repository $Repository -PublisherSha256 $pin -ProjectCertificate $public
+& "$PSScriptRoot\build-starnav.ps1" -ProgramOnly -Runtime $ProgramDirectory -Repository $Repository -PublisherSha256 $pin -ProjectCertificate $public
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-foreach ($path in $program) { Sign-Product (Join-Path $runtime $path) }
+foreach ($path in $program) { Sign-Product (Join-Path $programRoot $path) }
 
 $csc = Join-Path $env:SystemRoot 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 $info = Join-Path $work 'StarNavSetupVersion.cs'
@@ -111,14 +113,14 @@ internal static class StarNavFiles { public static readonly string[] Installed =
 [assembly: AssemblyTitle("StarNav Setup")]
 #endif
 "@)
-$uninstall = Join-Path $runtime 'Uninstall.exe'
+$uninstall = Join-Path $programRoot 'Uninstall.exe'
 & $csc /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 /utf8output /define:UNINSTALL `
     /reference:System.Drawing.dll /reference:System.Windows.Forms.dll /reference:System.Core.dll `
     "/win32icon:$app\ui\starnav.ico" "/out:$uninstall" "$PSScriptRoot\StarNavUninstall.cs" $info
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 Sign-Product $uninstall
 $program += 'Uninstall.exe'
-foreach ($path in $program) { Add-PayloadEntry $path }
+foreach ($path in $program) { Add-PayloadEntry $path $programRoot }
 $zip.Dispose()
 $headers.Dispose()
 

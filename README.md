@@ -1,12 +1,12 @@
 <h1 align="center">星纬导航 · StarNav</h1>
-<p align="center">《星际公民》地表导航　·　Windows 64 位　·　v0.1.3</p>
+<p align="center">《星际公民》地表导航　·　Windows 64 位　·　v0.1.4</p>
 <p align="center"><a href="#定位">定位</a>　·　<a href="#飞到目的地">飞到目的地</a>　·　<a href="#收藏和分享">收藏和分享</a>　·　<a href="#更新星纬">更新星纬</a>　·　<a href="#卸载和重装">卸载和重装</a>　·　<a href="#to-do">To Do</a></p>
 
 想去的地方没有量子点？在地图上点一下，星纬会帮你找附近能跳的设施。跳过去，打开置顶小地图，照着方位和距离飞完最后一段。
 
 ![星纬导航实机画面：从左到右是斯坦顿、派罗、尼克斯。左上角可以直接搜索星球或地点。](docs/guide/systems.jpg)
 
-**第一次用**　[下载安装包](https://github.com/Walkersifolia/StarNav/releases/download/v0.1.3/StarNav-0.1.3-Setup.exe)，双击运行，选好安装位置，装完点「启动星纬导航」。已有完整文件夹的话，直接双击 [StarNav.exe](StarNav/StarNav.exe)。
+**第一次用**　[下载安装包](https://github.com/Walkersifolia/StarNav/releases/download/v0.1.4/StarNav-0.1.4-Setup.exe)，双击运行，选好安装位置，装完点「启动星纬导航」。已有完整文件夹的话，直接双击 [StarNav.exe](StarNav/StarNav.exe)。
 
 点「看指南」：定位、选目的地、跟着小地图飞。
 
@@ -46,6 +46,8 @@
 
 从 0.1.3 起，跨版本也能直接升到最新版。没变的地图和定位模型不用再下。想收到提醒，就打开「关于 → 启动时检查更新」。
 
+旧版检查更新一直提示 **HTTP 403**？下载[新版安装包](https://github.com/Walkersifolia/StarNav/releases/latest)，装回原目录即可。
+
 ## 卸载和重装
 
 退出星纬，双击安装文件夹里的 `Uninstall.exe`。默认保留收藏和更新偏好，重装后用同一个 Windows 账户打开星纬就能接着用。想全部清掉，勾选「同时删除当前 Windows 用户的全部星纬收藏和更新偏好」，再点「卸载」。
@@ -58,7 +60,6 @@
 - [ ] 完善 Pyro V 的底图和自动定位，目前地图上有经纬网和地标。
 - [ ] 补齐部分地名的中文译名。
 - [ ] 完善 Nyx I 矿物分析。目前可以在「图层」里看湿地推测区。
-- [ ] 公开仓库，让玩家直接下载和在线更新。
 
 ---
 

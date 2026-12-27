@@ -31,6 +31,11 @@ struct Placement {
 } full, compact;
 bool mini=false;
 LONG_PTR original;
+struct CaptionMove {
+    POINT grab{};
+    UINT dpi=0;
+    WPARAM pendingDpi=0;
+} move;
 bool listening=false,writing=false;
 DWORD lastSeq=0;
 const UINT_PTR ReadTextTimer=0x4e59;
@@ -86,6 +91,39 @@ void receive_text(){
 
 // Only the Slint root can be moved or resized. Child panels never acquire an HWND.
 LRESULT CALLBACK hit_test(HWND w, UINT msg, WPARAM key, LPARAM pt, UINT_PTR, DWORD_PTR) {
+    // Both the title bar and the mini-map grip use the native move loop.
+    // Keep one physical grab point across the whole virtual desktop.
+    if (msg==WM_MOVING && (GetKeyState(VK_LBUTTON)&0x8000)) {
+        auto &r=*reinterpret_cast<RECT*>(pt);
+        POINT cursor; GetCursorPos(&cursor);
+        if (!move.dpi) {
+            move.grab={cursor.x-r.left,cursor.y-r.top};
+            move.dpi=GetDpiForWindow(w);
+        }
+        OffsetRect(&r,cursor.x-move.grab.x-r.left,cursor.y-move.grab.y-r.top);
+        return TRUE;
+    }
+    // Winit resizes and nudges the frame onto a monitor on every DPI change.
+    // Finish the native drag first, then scale once at the actual drop point.
+    if (msg==WM_DPICHANGED && move.dpi) {
+        move.pendingDpi=key;
+        return 0;
+    }
+    if (msg==WM_EXITSIZEMOVE && move.dpi) {
+        auto drag=move;
+        move={};
+        auto result=DefSubclassProc(w,msg,key,pt);
+        const UINT dpi=LOWORD(drag.pendingDpi);
+        if (dpi && dpi!=drag.dpi) {
+            RECT r; GetWindowRect(w,&r);
+            if (!IsZoomed(w)) {
+                OffsetRect(&r,drag.grab.x-MulDiv(drag.grab.x,dpi,drag.dpi),
+                              drag.grab.y-MulDiv(drag.grab.y,dpi,drag.dpi));
+            }
+            SendMessageW(w,WM_DPICHANGED,drag.pendingDpi,reinterpret_cast<LPARAM>(&r));
+        }
+        return result;
+    }
     if(msg==WM_KEYDOWN && key==VK_ESCAPE){press_escape();return 0;}
     if(msg==WM_CLIPBOARDUPDATE && listening){
         DWORD seq=GetClipboardSequenceNumber();
