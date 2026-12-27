@@ -117,11 +117,16 @@ impl Session {
                     match result {
                         Ok(Check::New(offer)) if manual || (self.updates.options["auto"]==true && self.updates.options["skip"]!=offer.version.as_str())=>{
                             self.updates.pending=Some(offer);
-                            if manual {self.toast(if self.flight.active.is_some(){"结束导航后查看新版"}else{""});}
+                            if manual {
+                                let show=self.flight.active.is_none() && !self.mini;
+                                self.emit(json!({"event":"update-status","show":show,
+                                    "text":if show{"发现新版本"}else{"结束导航后查看新版"}}));
+                            }
                         }
-                        Ok(Check::Current) if manual=>self.toast(concat!("已是最新版 · v",env!("CARGO_PKG_VERSION"))),
-                        Ok(Check::Ahead(v)) if manual=>self.toast(&format!("当前版本比已发布的 v{v} 更新")),
-                        Err(e) if manual=>self.toast(&e),_=>{}
+                        Ok(Check::Current(notes))=>self.emit(json!({"event":"update-status","text":"已是最新版",
+                            "current":(!notes.is_empty()).then_some(notes)})),
+                        Ok(Check::Ahead(v)) if manual=>self.emit(json!({"event":"update-status","text":format!("当前版本比已发布的 v{v} 更新")})),
+                        Err(e) if manual=>self.emit(json!({"event":"update-status","text":e})),_=>{}
                     } Ok(())
                 }
                 Event::Progress(text)=>{if self.updates.shown.is_some(){self.emit(json!({"event":"progress","text":text}));}Ok(())}
@@ -308,7 +313,9 @@ impl Session {
                     self.places.save_update_options(&self.updates.options)?;
                 }
             }
-            "update"=>{self.updates.check(self.tx.clone(),true)?;self.toast("正在检查更新…");}
+            "update"=>if let Err(e)=self.updates.check(self.tx.clone(),true){
+                self.emit(json!({"event":"update-status","text":e}));
+            },
             "later"=>self.updates.dismiss(),
             "install"=>self.updates.install(self.tx.clone()),
             _=>{}

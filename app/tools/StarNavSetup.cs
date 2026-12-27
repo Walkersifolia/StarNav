@@ -9,6 +9,61 @@ using System.Text;
 using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Win32.SafeHandles;
+#if PARTS
+using System.Collections.Generic;
+using System.Security.Cryptography;
+using Member = Part;
+#else
+using Member = System.IO.Compression.ZipArchiveEntry;
+#endif
+
+#if PARTS
+// The signed updater contains the destination and content ID of each member.
+// The transfer contains only member numbers and their compressed bytes.
+internal sealed class Part
+{
+    internal readonly string FullName;
+    internal readonly int Length;
+    private readonly int packed, method;
+    private readonly string id;
+    private BinaryReader source;
+    private long start;
+
+    internal Part(string name, int bytes, int size, int compression, string version)
+    {
+        FullName = name; packed = bytes; Length = size; method = compression; id = version;
+    }
+
+    internal static List<Part> Read(BinaryReader reader)
+    {
+        var files = new List<Part>();
+        Stream input = reader.BaseStream;
+        while (input.Position < input.Length)
+        {
+            Part file = StarNavFiles.Files[reader.ReadInt32()];
+            file.source = reader;
+            file.start = input.Position;
+            input.Position += file.packed;
+            files.Add(file);
+        }
+        return files;
+    }
+
+    internal Stream Open()
+    {
+        source.BaseStream.Position = start;
+        byte[] bytes = source.ReadBytes(packed);
+        using (var sha = SHA256.Create())
+        {
+            string value = BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-", "");
+            if (!value.Equals(id, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("更新包与当前版本不符：" + FullName);
+        }
+        Stream input = new MemoryStream(bytes, false);
+        return method == 0 ? input : new DeflateStream(input, CompressionMode.Decompress);
+    }
+}
+#endif
 
 internal sealed class StarNavSetup : Form
 {
@@ -18,15 +73,18 @@ internal sealed class StarNavSetup : Form
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
         int? pid = args.Length > 0 && args[0] == "--update" ? (int?)int.Parse(args[1]) : null;
+        string name = pid.HasValue && args.Length > 2 ? Path.GetFileName(args[2]) : "StarNav.exe";
+#if PARTS
+        using (var reader = new BinaryReader(File.OpenRead(Path.ChangeExtension(Application.ExecutablePath, "parts"))))
+            Application.Run(new StarNavSetup(Part.Read(reader), pid, name));
+#else
         using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("StarNav.payload"))
         using (var archive = new ZipArchive(stream, ZipArchiveMode.Read))
-        {
-            string name = pid.HasValue && args.Length > 2 ? Path.GetFileName(args[2]) : "StarNav.exe";
-            Application.Run(new StarNavSetup(archive, pid, name));
-        }
+            Application.Run(new StarNavSetup(archive.Entries, pid, name));
+#endif
     }
 
-    private readonly ZipArchive payload;
+    private readonly System.Collections.Generic.IEnumerable<Member> payload;
     private readonly long totalBytes;
     private readonly int? oldPid;
     private readonly string programName;
@@ -37,13 +95,13 @@ internal sealed class StarNavSetup : Form
     private readonly Label status;
     private readonly Label detail;
 
-    private StarNavSetup(ZipArchive archive, int? pid, string name)
+    private StarNavSetup(System.Collections.Generic.IEnumerable<Member> files, int? pid, string name)
     {
-        payload = archive;
+        payload = files;
         oldPid = pid;
         programName = name;
         string version = Assembly.GetExecutingAssembly().GetName().Version.ToString(3);
-        foreach (var file in archive.Entries) totalBytes += file.Length;
+        foreach (var file in files) totalBytes += file.Length;
 
         SuspendLayout();
         AutoScaleDimensions = new SizeF(96, 96);
@@ -174,7 +232,7 @@ internal sealed class StarNavSetup : Form
         byte[] buffer = new byte[128 * 1024];
         long written = 0;
         int shown = -1;
-        foreach (var file in payload.Entries)
+        foreach (var file in payload)
         {
             string relative = file.FullName;
             if (relative.StartsWith("personal/", StringComparison.OrdinalIgnoreCase)) continue;

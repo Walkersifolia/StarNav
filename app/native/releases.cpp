@@ -80,16 +80,20 @@ bool publisher(const wchar_t* path,const char* fingerprint,const BYTE* projectCe
 }
 
 using Sink=int (*)(void*,const BYTE*,size_t);
-extern "C" int release_get(const wchar_t* host,const wchar_t* path,void* context,Sink sink){
+extern "C" int release_get(const wchar_t* host,const wchar_t* path,ULONGLONG start,ULONGLONG length,void* context,Sink sink){
     Internet session{WinHttpOpen(L"StarNav",WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,nullptr,nullptr,0)};
     if(!session)return -1;
     Internet connection{WinHttpConnect(session,host,INTERNET_DEFAULT_HTTPS_PORT,0)};
     if(!connection)return -1;
     Internet request{WinHttpOpenRequest(connection,L"GET",path,nullptr,nullptr,nullptr,WINHTTP_FLAG_SECURE)};
-    if(!request || !WinHttpSendRequest(request,nullptr,0,nullptr,0,0,0) || !WinHttpReceiveResponse(request,nullptr))return -1;
+    std::wstring range;
+    if(length)range=L"Range: bytes="+std::to_wstring(start)+L"-"+std::to_wstring(start+length-1)+L"\r\n";
+    if(!request || !WinHttpSendRequest(request,length?range.c_str():nullptr,DWORD(range.size()),nullptr,0,0,0)
+        || !WinHttpReceiveResponse(request,nullptr))return -1;
     DWORD code=0,size=sizeof(code);
     if(!WinHttpQueryHeaders(request,WINHTTP_QUERY_STATUS_CODE|WINHTTP_QUERY_FLAG_NUMBER,nullptr,&code,&size,nullptr))return -1;
-    if(code!=200)return int(code);
+    if(length && code==200)return -3;
+    if(code!=(length?206u:200u))return int(code);
     std::vector<BYTE> data(64*1024);
     for(;;){
         DWORD n=0;if(!WinHttpReadData(request,data.data(),DWORD(data.size()),&n))return -1;

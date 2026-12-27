@@ -3,7 +3,7 @@ using namespace System.Security.Cryptography.X509Certificates
 using namespace System.IO.Compression
 
 # PowerShell 7 on Windows. Use the existing runtime assets and rebuild the product.
-param([string]$Repository='Walkersifolia/StarNav', [string]$FromVersion, [string[]]$ChangedFiles=@(), [string]$RuntimeDirectory='StarNav')
+param([string]$Repository='Walkersifolia/StarNav', [string]$RuntimeDirectory='StarNav')
 $ErrorActionPreference = 'Stop'
 $app = Split-Path -Parent $PSScriptRoot
 $project = Split-Path -Parent $app
@@ -37,9 +37,6 @@ if ([IO.File]::Exists($keyPath)) {
 }
 $public = [Convert]::ToBase64String($cert.RawData)
 $pin = $cert.GetCertHashString($sha)
-& "$PSScriptRoot\build-starnav.ps1" -ProgramOnly -Runtime $RuntimeDirectory -Repository $Repository -PublisherSha256 $pin -ProjectCertificate $public
-if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
 $cer = Join-Path $work 'StarNav.cer'
 [IO.File]::WriteAllBytes($cer, $cert.RawData)
 function Sign-Product([string]$file) {
@@ -55,12 +52,49 @@ function Sign-Product([string]$file) {
 }
 
 $program = @('StarNav.exe', 'capture/PanelReader.exe')
-foreach ($path in $program) { Sign-Product (Join-Path $runtime $path) }
 $assets = @(
     'msvcp140.dll','msvcp140_1.dll','vcruntime140.dll','vcruntime140_1.dll',
     'ocr/inference.onnx','ocr/inference.yml','ocr/onnxruntime.dll',
     'data/nyx1.json','data/terrain.png','data/wetland.png'
 ) + @(Get-ChildItem -LiteralPath "$runtime\data" -Filter '*.webp' -File | ForEach-Object { 'data/' + $_.Name })
+
+# Each ZIP member is independently addressable. Its compressed content identifies
+# the resource version; the player's installed build already knows these IDs.
+$payload = Join-Path $work 'StarNav.payload'
+$output = [IO.File]::Create($payload)
+$headers = [IO.BinaryReader]::new($output)
+$zip = [ZipArchive]::new($output, [ZipArchiveMode]::Create, $true)
+$parts = [ordered]@{}
+function Add-PayloadEntry([string]$relative) {
+    $src = [IO.File]::OpenRead((Join-Path $runtime $relative))
+    $length = $src.Length
+    $header = $output.Position
+    $level = if ($relative -match '\.(webp|png)$') { [CompressionLevel]::NoCompression } else { [CompressionLevel]::Optimal }
+    $entry = $zip.CreateEntry($relative,$level)
+    $stream = $entry.Open()
+    $src.CopyTo($stream)
+    $stream.Dispose()
+    $src.Dispose()
+    $end = $output.Position
+    # Seekable ZIP: local header, file name, extra field, then the packed bytes.
+    $output.Position = $header + 8
+    $method = $headers.ReadUInt16()
+    $output.Position = $header + 26
+    $offset = $header + 30 + $headers.ReadUInt16() + $headers.ReadUInt16()
+    $output.Position = $offset
+    $bytes = $headers.ReadBytes([int]($end - $offset))
+    $parts[$relative] = [ordered]@{
+        offset=$offset; packed=$bytes.Length; length=$length; method=$method
+        id=[Convert]::ToHexString([SHA256]::HashData($bytes)).ToLowerInvariant()
+    }
+}
+foreach ($path in $assets) { Add-PayloadEntry $path }
+$ids = @{}
+foreach ($path in $assets) { $ids[$path] = $parts[$path].id }
+$env:STARNAV_RESOURCE_IDS = ConvertTo-Json -InputObject $ids -Compress
+& "$PSScriptRoot\build-starnav.ps1" -ProgramOnly -Runtime $RuntimeDirectory -Repository $Repository -PublisherSha256 $pin -ProjectCertificate $public
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+foreach ($path in $program) { Sign-Product (Join-Path $runtime $path) }
 
 $csc = Join-Path $env:SystemRoot 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 $info = Join-Path $work 'StarNavSetupVersion.cs'
@@ -84,40 +118,64 @@ $uninstall = Join-Path $runtime 'Uninstall.exe'
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 Sign-Product $uninstall
 $program += 'Uninstall.exe'
-function Write-Setup([string]$suffix, [string[]]$files) {
-    $setup = Join-Path $dist "StarNav-$version-$suffix.exe"
-    $payload = Join-Path $work 'StarNav.payload'
-    $z = [ZipArchive]::new([IO.File]::Create($payload), [ZipArchiveMode]::Create)
-    $size = 0L
-    foreach ($relative in $files) {
-        $level = if ($relative -match '\.(webp|png)$') { [CompressionLevel]::NoCompression } else { [CompressionLevel]::Optimal }
-        $inputFile = [IO.File]::OpenRead((Join-Path $runtime $relative))
-        $size += $inputFile.Length
-        $entry = $z.CreateEntry($relative, $level).Open()
-        $inputFile.CopyTo($entry)
-        $entry.Dispose()
-        $inputFile.Dispose()
-    }
-    $z.Dispose()
+foreach ($path in $program) { Add-PayloadEntry $path }
+$zip.Dispose()
+$headers.Dispose()
+
+# The small, signed installer for selected members travels inside the offline EXE.
+$agent = Join-Path $work 'StarNavUpdate.exe'
+$setup = Join-Path $dist "StarNav-$version-Setup.exe"
+$rows = foreach ($path in $parts.Keys) {
+    $part = $parts[$path]
+    'new Part("{0}",{1},{2},{3},"{4}")' -f $path,$part.packed,$part.length,$part.method,$part.id
+}
+[IO.File]::AppendAllText($info, @"
+
+#if PARTS
+internal static class StarNavFiles {
+    internal static readonly Part[] Files = { $($rows -join ",`n") };
+}
+#endif
+"@)
+function Write-Setup([string]$target,[string[]]$resources) {
     & $csc /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 /utf8output `
         /reference:System.Drawing.dll /reference:System.Windows.Forms.dll /reference:System.IO.Compression.dll `
-        "/win32icon:$app\ui\starnav.ico" "/resource:$payload,StarNav.payload" "/out:$setup" `
+        "/win32icon:$app\ui\starnav.ico" @resources "/out:$target" `
         "$PSScriptRoot\StarNavSetup.cs" $info
-    $code = $LASTEXITCODE
-    Remove-Item -LiteralPath $payload
-    if ($code -ne 0) { exit $code }
-    Sign-Product $setup
-    Write-Output "$setup : $((Get-Item -LiteralPath $setup).Length) bytes, installed files: $size bytes"
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    Sign-Product $target
 }
-Write-Setup 'Setup' ($program + $assets)
-if ($FromVersion) {
-    Write-Setup "from-$FromVersion" ($program + @($assets | Where-Object { $_ -in $ChangedFiles }))
+Write-Setup $agent @('/define:PARTS')
+Write-Setup $setup @("/resource:$payload,StarNav.payload","/resource:$agent,StarNav.update")
+
+# Resolve the two managed resource offsets in this build, not fixed PE addresses.
+$pe = [Reflection.PortableExecutable.PEReader]::new([IO.File]::OpenRead($setup))
+$md = [Reflection.Metadata.PEReaderExtensions]::GetMetadataReader($pe)
+$start = 0
+$null = $pe.PEHeaders.TryGetDirectoryOffset($pe.PEHeaders.CorHeader.ResourcesDirectory,[ref]$start)
+$resources = @{}
+foreach ($handle in $md.ManifestResources) {
+    $item = $md.GetManifestResource($handle)
+    $resources[$md.GetString($item.Name)] = $start + $item.Offset + 4
 }
-Remove-Item -LiteralPath $info,$cer
+$pe.Dispose()
+$programBytes = [IO.File]::ReadAllBytes($agent)
+$catalogue = [ordered]@{
+    version=$version; offset=$resources['StarNav.update']; length=$programBytes.Length
+    digest=[Convert]::ToHexString([SHA256]::HashData($programBytes)).ToLowerInvariant()
+    payload=$resources['StarNav.payload']; files=@(foreach ($path in $parts.Keys) {
+        $p=$parts[$path]
+        [ordered]@{name=$path; offset=$p.offset; packed=$p.packed; id=$p.id}
+    })
+}
+$index = Join-Path (Split-Path -Parent $runtime) 'app\update.json'
+[IO.File]::WriteAllText($index, (ConvertTo-Json -InputObject $catalogue -Depth 4 -Compress))
+Remove-Item -LiteralPath $info,$cer,$agent,$payload
+Write-Output "$setup : $((Get-Item -LiteralPath $setup).Length) bytes; program: $($programBytes.Length + ($program | ForEach-Object {$parts[$_].packed} | Measure-Object -Sum).Sum) bytes; catalogue: $index"
 $rsa.Dispose()
 $cert.Dispose()
 
-# dist contains only the current release, including patches targeting that release.
+# Keep the current offline installer.
 foreach ($package in Get-ChildItem -LiteralPath $dist -File -Filter 'StarNav-*.exe') {
     if ($package.Name -match '^StarNav-(\d+\.\d+\.\d+)-(?:Setup|from-\d+\.\d+\.\d+)\.exe$' -and
         [version]$Matches[1] -lt [version]$version) {

@@ -272,6 +272,11 @@ impl App {
             }
             "done"=>self.sheet(w,""),
             "update-options"=>w.set_auto_update(v["auto"]==true),
+            "update-status"=>{
+                w.set_update_status(string(&v,"text").into());
+                if let Some(notes)=v["current"].as_str(){w.set_current_notes(notes.into());}
+                if v["show"]==true && w.get_sheet()=="about" {self.sheet(w,"");}
+            }
             "release"=>{
                 self.release_page=string(&v,"page").into();w.set_release(string(&v,"title").into()); w.set_notes(string(&v,"notes").into());
                 let size=v["size"].as_f64().unwrap();
@@ -326,6 +331,7 @@ fn main()->Result<(),slint::PlatformError>{
 // show() 只登记显示请求。等 Winit 创建主窗口后，才把它的 HWND 交给 Win32。
 async fn start_window(w: &Navigation) -> Result<(), slint::PlatformError> {
     w.set_version(env!("CARGO_PKG_VERSION").into());
+    w.set_current_notes(include_str!("../release.md").trim().into());
     let native = w.window().winit_window().await?;
     let handle = native.window_handle().map_err(|e| format!("无法获取窗口句柄：{e}"))?;
     let RawWindowHandle::Win32(win) = handle.as_raw() else {

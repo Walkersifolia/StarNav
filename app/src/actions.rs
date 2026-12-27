@@ -185,7 +185,8 @@ impl App {
                 w.set_licenses(model(text.lines().map(slint::SharedString::from).collect()));
                 self.sheet(w,"licenses");
             }
-            "start"|"replace"|"om"|"ocr"|"stop"|"share"|"update"|"clear-inbox"=>{
+            "update"=>{w.set_update_status("正在检查更新…".into());self.send(w,json!({"op":k}));}
+            "start"|"replace"|"om"|"ocr"|"stop"|"share"|"clear-inbox"=>{
                 if k=="ocr" && !self.map.browsed{self.map.camera.follow=true;}
                 if k!="clear-inbox"{self.sheet(w,"");}
                 self.send(w,json!({"op":k}));
@@ -210,7 +211,10 @@ impl App {
                 if !entry.selected {let next=entry.id.parse::<u8>().unwrap()%5+1;self.send(w,json!({"op":"receive-icon","index":index,"icon":next}));}
             }
             "manual"=>self.send(w,json!({"op":"manual","coord":w.get_xyz().as_str(),"time":w.get_stamp().as_str()})),
-            "page"=>{unsafe{open_page(self.release_page.encode_utf16().chain([0]).collect::<Vec<_>>().as_ptr());}}
+            "page"|"current-page"=>{
+                let url=if k=="current-page"{releases::current_page()}else{self.release_page.clone()};
+                unsafe{open_page(url.encode_utf16().chain([0]).collect::<Vec<_>>().as_ptr());}
+            }
             "install"=>{w.set_installable(false);w.set_downloading(true);self.send(w,json!({"op":"install"}));}
             "exit"=>{let _=slint::quit_event_loop();}
             _=>{}
