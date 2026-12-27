@@ -1,7 +1,7 @@
 # Local Windows x64 development bundle. No download of the game catalogue or the OCR model.
 # Run in a new PowerShell process; environment overrides apply to this build only.
 param([string]$Repository='Walkersifolia/StarNav', [string]$PublisherSha256, [switch]$ProgramOnly,
-      [string]$ProjectCertificate)
+      [string]$ProjectCertificate, [string]$Runtime='StarNav')
 $ErrorActionPreference = 'Stop'
 $app = Split-Path -Parent $PSScriptRoot
 $project = Split-Path -Parent $app
@@ -16,13 +16,13 @@ $env:STARNAV_PROJECT_CERT = $ProjectCertificate
 $kits = (Get-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows Kits\Installed Roots').KitsRoot10
 $rc = Get-ChildItem -Path (Join-Path $kits 'bin\10.*\x64\rc.exe') | Sort-Object FullName -Descending | Select-Object -First 1
 $env:PATH = $rc.DirectoryName + ';' + [Environment]::GetEnvironmentVariable('Path','Machine') + ';' + $env:PATH
-$output = Join-Path $project 'StarNav'
+$output = Join-Path $project $Runtime
 $release = Join-Path $env:CARGO_TARGET_DIR 'release'
 
 & cargo build --release --locked --manifest-path (Join-Path $app 'Cargo.toml') -j 6
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-foreach ($folder in 'data','ocr','capture','licenses') {
+foreach ($folder in 'data','ocr','capture') {
     $null = [IO.Directory]::CreateDirectory((Join-Path $output $folder))
 }
 # Use an explicit list; never include the research screenshots, experimental tools, or player files.
@@ -31,8 +31,6 @@ function Put([string]$source, [string]$name) {
 }
 Put "$release\StarNav.exe" 'StarNav.exe'
 Put "$release\capture\PanelReader.exe" 'capture\PanelReader.exe'
-Put "$project\LICENSE" 'licenses\StarNav-MIT.txt'
-Put "$app\native\components.txt" 'licenses\components.txt'
 # The private checkout already contains the runtime maps, OCR models and libraries.
 if ($ProgramOnly) { Write-Output (Join-Path $output 'StarNav.exe'); return }
 $assets = Join-Path $app 'third_party\pp-ocrv6-medium'
@@ -53,6 +51,4 @@ if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 foreach ($file in 'inference.onnx','inference.yml') { Put "$assets\$file" "ocr\$file" }
 Put "$ort\capi\onnxruntime.dll" 'ocr\onnxruntime.dll'
 foreach ($file in 'msvcp140.dll','msvcp140_1.dll','vcruntime140.dll','vcruntime140_1.dll') { Put "$crt\$file" $file }
-Put "$ort\LICENSE" 'licenses\ONNX-Runtime.txt'
-Put "$ort\ThirdPartyNotices.txt" 'licenses\ONNX-ThirdPartyNotices.txt'
 Write-Output (Join-Path $output 'StarNav.exe')

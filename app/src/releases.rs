@@ -1,8 +1,8 @@
 //! GitHub Releases. The build script selects the repository and optional signer.
-use crate::{map::{items,string},service::{bin,Event}};
+use crate::{map::{items,string},places::Places,service::{bin,Event}};
 use base64::{engine::general_purpose::STANDARD,Engine};
 use serde_json::{Value,json};
-use std::{ffi::c_void,fs::{self,File},io::Write,os::windows::ffi::OsStrExt,path::PathBuf,sync::{Arc,atomic::{AtomicBool,Ordering},mpsc::Sender},thread};
+use std::{ffi::c_void,fs::{self,File},io::Write,os::windows::ffi::OsStrExt,path::{Path,PathBuf},sync::{Arc,atomic::{AtomicBool,Ordering},mpsc::Sender},thread};
 
 const REPOSITORY:&str=match option_env!("STARNAV_RELEASE_REPOSITORY"){Some(repo)=>repo,None=>""};
 const PUBLISHER:&str=match option_env!("STARNAV_PUBLISHER_SHA256"){Some(cert)=>cert,None=>""};
@@ -14,8 +14,9 @@ extern "C" {
     fn release_verify(path:*const u16,sha:*const u8,signer:*const u8,cert:*const u8,len:u32)->i32;
     fn wait_for_setup(pid:u32);
 }
-#[derive(Clone,PartialEq)]
-pub struct Offer { id:u64,tag:String,version:String,notes:String,asset:u64,size:u64,path:String,digest:String }
+pub enum Check { New(Offer), Current, Ahead(String) }
+#[derive(Clone)]
+pub struct Offer { tag:String,pub version:String,notes:String,asset:u64,size:u64,path:String,digest:String }
 impl Offer {
     fn installable(&self)->bool{
         let hex=|s:&str|s.len()==64 && s.bytes().all(|b|b.is_ascii_hexdigit());
@@ -49,13 +50,17 @@ fn get(host:&str,path:&str,to:&mut dyn Write,progress:Option<(&Sender<Event>,&At
     }
 }
 fn version(v:&str)->Option<[u32;3]>{v.split('.').map(str::parse).collect::<Result<Vec<_>,_>>().ok()?.try_into().ok()}
-fn latest()->Result<Option<Offer>,String>{
+fn latest()->Result<Check,String>{
     let mut bytes=Vec::new();get("api.github.com",&format!("/repos/{REPOSITORY}/releases/latest"),&mut bytes,None)?;
     let data:Value=serde_json::from_slice(&bytes).map_err(|e|e.to_string())?;
     let tag=string(&data,"tag_name");let number=tag.strip_prefix('v').unwrap_or(tag);
-    if data["draft"]!=false || data["prerelease"]!=false {return Ok(None);}
+    if data["draft"]!=false || data["prerelease"]!=false {return Err("暂时没有正式版".into());}
     let published=version(number).ok_or("无法识别正式版版本号")?;
-    if Some(published)<=version(VERSION){return Ok(None);}
+    match Some(published).cmp(&version(VERSION)){
+        std::cmp::Ordering::Equal=>return Ok(Check::Current),
+        std::cmp::Ordering::Less=>return Ok(Check::Ahead(number.into())),
+        std::cmp::Ordering::Greater=>{}
+    }
     // Pick the exact installed-version patch or the full package before asking.
     let assets=items(&data,"assets");
     let patch=format!("StarNav-{number}-from-{VERSION}.exe");
@@ -63,7 +68,7 @@ fn latest()->Result<Option<Offer>,String>{
         patch
     }else{format!("StarNav-{number}-Setup.exe")};
     let path=format!("/{REPOSITORY}/releases/download/{tag}/{name}");
-    let mut result=Offer{id:data["id"].as_u64().ok_or("版本信息不完整")?,tag:tag.into(),version:number.into(),
+    let mut result=Offer{tag:tag.into(),version:number.into(),
         notes:string(&data,"body").trim().into(),asset:0,size:0,path,digest:String::new()};
     for entry in assets{
         if entry["name"]==name && entry["state"]=="uploaded" && entry["browser_download_url"]==format!("https://github.com{}",result.path){
@@ -71,54 +76,84 @@ fn latest()->Result<Option<Offer>,String>{
             result.digest=string(entry,"digest").strip_prefix("sha256:").unwrap_or("").to_owned();break;
         }
     }
-    Ok(Some(result))
+    Ok(Check::New(result))
 }
 fn package(version:&str)->PathBuf {bin().join("updates").join(format!("StarNav-{version}.exe"))}
 
-pub fn finish_update(pid:u32){
-    thread::spawn(move||{
-        unsafe{wait_for_setup(pid);}
-        let _=fs::remove_file(package(VERSION));
-    });
+pub fn discard(path:&Path){
+    let _=fs::remove_file(path);
+    let _=fs::remove_dir(path.parent().unwrap());
 }
 
-fn download(offer:&Offer,tx:&Sender<Event>,cancel:&AtomicBool)->Result<PathBuf,String>{
-    let same=||->Result<(),String>{
-        if cancel.load(Ordering::Relaxed){return Err("已取消".into());}
-        if latest()?.as_ref()!=Some(offer){return Err("发布内容已变，请重新检查".into());}Ok(())
-    };
-    same()?;
-    let folder=bin().join("updates");fs::create_dir_all(&folder).map_err(|e|e.to_string())?;
-    let path=package(&offer.version);
-    let mut file=File::create(&path).map_err(|e|e.to_string())?;
-    let result=get("github.com",&offer.path,&mut file,Some((tx,cancel,offer.size)));
-    drop(file);
-    result.and_then(|n|{
-        let _=tx.send(Event::Progress("正在核对安装包".into()));
-        let name:Vec<_>=path.as_os_str().encode_wide().chain([0]).collect();
-        let cert=STANDARD.decode(PROJECT_CERT).map_err(|e|e.to_string())?;
-        if n!=offer.size || unsafe{release_verify(name.as_ptr(),offer.digest.to_ascii_lowercase().as_ptr(),
-            PUBLISHER.to_ascii_lowercase().as_ptr(),cert.as_ptr(),cert.len() as u32)}==0{
-            return Err("安装包或签名不匹配，未安装".into());
-        }
-        same()
-    }).inspect_err(|_|{let _=fs::remove_file(&path);})?;
-    Ok(path)
+pub fn finish_update(pid:u32){
+    unsafe{wait_for_setup(pid);}
+    discard(&package(VERSION));
 }
+
+fn download(offer:&Offer,path:&Path,tx:&Sender<Event>,cancel:&AtomicBool)->Result<(),String>{
+    // The offer already names the exact tag and installer the player chose.
+    fs::create_dir_all(path.parent().unwrap()).map_err(|e|e.to_string())?;
+    let mut file=File::create(path).map_err(|e|e.to_string())?;
+    let n=get("github.com",&offer.path,&mut file,Some((tx,cancel,offer.size)))?;
+    drop(file);
+    if cancel.load(Ordering::Relaxed){return Err("已取消".into());}
+    let _=tx.send(Event::Progress("正在准备安装…".into()));
+    let name:Vec<_>=path.as_os_str().encode_wide().chain([0]).collect();
+    let cert=STANDARD.decode(PROJECT_CERT).map_err(|e|e.to_string())?;
+    if n!=offer.size || unsafe{release_verify(name.as_ptr(),offer.digest.to_ascii_lowercase().as_ptr(),
+        PUBLISHER.to_ascii_lowercase().as_ptr(),cert.as_ptr(),cert.len() as u32)}==0{
+        return Err("安装包或签名不匹配，未安装".into());
+    }
+    Ok(())
+}
+struct Transfer {cancel:Arc<AtomicBool>,worker:thread::JoinHandle<()>,path:PathBuf}
 #[derive(Default)]
-pub struct Updates {pub pending:Option<Offer>,pub shown:Option<Offer>,pub busy:bool,pub manual:bool,cancel:Option<Arc<AtomicBool>>}
+pub struct Updates {
+    pub pending:Option<Offer>,pub shown:Option<Offer>,pub busy:bool,pub manual:bool,
+    pub options:Value,transfer:Option<Transfer>,
+}
 impl Updates {
+    pub fn startup(&mut self,tx:Sender<Event>,places:&Places)->Result<(),String>{
+        self.options=places.update_options()?;
+        let now=chrono::Utc::now().timestamp();
+        if self.options["auto"]==true && now-self.options["last"].as_i64().unwrap()>=86400 {
+            self.options["last"]=now.into();
+            places.save_update_options(&self.options)?;
+            self.check(tx,false)?;
+        }
+        Ok(())
+    }
     pub fn check(&mut self,tx:Sender<Event>,manual:bool)->Result<(),String>{
         if REPOSITORY.is_empty(){return if manual{Err("开发版暂未开放更新".into())}else{Ok(())};}
+        if self.transfer.is_some(){return Err("正在取消下载…".into());}
         // A manual click during the startup request should also get its result.
         self.manual|=manual;
         if !self.busy && self.shown.is_none(){self.busy=true;thread::spawn(move||{let _=tx.send(Event::Checked(latest()));});} Ok(())
     }
     pub fn install(&mut self,tx:Sender<Event>){
         if let Some(offer)=self.shown.clone().filter(|v|v.installable() && !self.busy){
-            let cancel=Arc::new(AtomicBool::new(false));self.cancel=Some(cancel.clone());self.busy=true;
-            thread::spawn(move||{let _=tx.send(Event::Downloaded(download(&offer,&tx,&cancel)));});
+            let cancel=Arc::new(AtomicBool::new(false));
+            let path=package(&offer.version);
+            let stop=cancel.clone();let target=path.clone();self.busy=true;
+            let worker=thread::spawn(move||{
+                let result=download(&offer,&target,&tx,&stop);
+                let _=tx.send(Event::Downloaded(result));
+            });
+            self.transfer=Some(Transfer{cancel,worker,path});
         }
     }
-    pub fn dismiss(&mut self){self.shown=None;if let Some(cancel)=self.cancel.take(){cancel.store(true,Ordering::Relaxed);}}
+    pub fn dismiss(&mut self){
+        self.shown=None;
+        if let Some(task)=&self.transfer{task.cancel.store(true,Ordering::Relaxed);}
+    }
+    pub fn finish_download(&mut self)->PathBuf{
+        self.busy=false;
+        let task=self.transfer.take().unwrap();
+        let _=task.worker.join();
+        task.path
+    }
+    pub fn close(&mut self){
+        self.dismiss();
+        if self.transfer.is_some(){discard(&self.finish_download());}
+    }
 }

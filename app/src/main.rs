@@ -266,14 +266,15 @@ impl App {
                 }
             }
             "done"=>self.sheet(w,""),
+            "update-options"=>w.set_auto_update(v["auto"]==true),
             "release"=>{
                 self.release_page=string(&v,"page").into();w.set_release(string(&v,"title").into()); w.set_notes(string(&v,"notes").into());
                 let size=v["size"].as_f64().unwrap();
                 let action=if v["install"]==true{format!("{} {:.1} MiB · 安装后重启星纬",string(&v,"package"),size/1048576.)}else{"仅可查看发布页".into()};
-                w.set_download(format!("GitHub · {}\n{action}",string(&v,"repository")).into());
-                w.set_installable(v["install"]==true); w.set_progress("".into()); self.sheet(w,"update");
+                w.set_download(format!("{action}\n{}",std::env::current_exe().unwrap().display()).into());
+                w.set_installable(v["install"]==true);w.set_downloading(false);w.set_progress("".into());self.sheet(w,"update");
             }
-            "progress"=>w.set_progress(string(&v,"text").into()),
+            "progress"=>{w.set_downloading(v["finished"]!=true);w.set_progress(string(&v,"text").into());}
             "exit"=>{let _=slint::quit_event_loop();}
             _=>{}
         }

@@ -18,6 +18,8 @@ fn text(p:*const c_char)->String {unsafe{CStr::from_ptr(p)}.to_string_lossy().in
 fn cs(v:&str)->CString{CString::new(v).unwrap()}
 type Row=extern "C" fn(*mut c_void,*const c_char,*const c_char,i32,f64,f64,i32,f64,*const c_char,*const c_char,*const c_char);
 extern "C" {
+    fn read_update_options(path:*const c_char,data:*mut *const c_char)->*const c_char;
+    fn write_update_options(path:*const c_char,data:*const c_char)->*const c_char;
     fn get_marks(path:*const c_char,ctx:*mut c_void,row:Row)->*const c_char;
     fn add_mark(path:*const c_char,name:*const c_char,icon:i32,lat7:i32,lon7:i32,lat:f64,lon:f64,known:i32,alt:f64,note:*const c_char,cat:*const c_char,origin:*const c_char,body:*const c_char,added:*mut i32)->*const c_char;
 }
@@ -123,6 +125,21 @@ impl Places {
         }
         hits.sort_by_key(|h|h.0);
         json!({"event":"found","items":hits.into_iter().map(|h|h.1).collect::<Vec<_>>()})
+    }
+    pub fn update_options(&self)->Result<Value,String>{
+        let mut data=std::ptr::null();
+        if self.file.exists(){
+            let err=unsafe{read_update_options(cs(&self.file.to_string_lossy()).as_ptr(),&mut data)};
+            if !err.is_null(){return Err(text(err));}
+        }
+        if data.is_null(){return Ok(json!({"auto":false,"last":0,"skip":""}));}
+        serde_json::from_str(&text(data)).map_err(|e|e.to_string())
+    }
+    pub fn save_update_options(&self,options:&Value)->Result<(),String>{
+        fs::create_dir_all(self.file.parent().unwrap()).map_err(|e|e.to_string())?;
+        let err=unsafe{write_update_options(cs(&self.file.to_string_lossy()).as_ptr(),cs(&options.to_string()).as_ptr())};
+        if !err.is_null(){return Err(text(err));}
+        Ok(())
     }
     pub fn load(&mut self)->Result<Value,String>{
         if self.file.exists(){

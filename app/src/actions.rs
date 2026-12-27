@@ -41,6 +41,10 @@ impl App {
             if old=="details" {w.set_panel(Default::default());w.set_details("".into());}
         }
         if old=="update" {self.send(w,json!({"op":"later"}));}
+        if old=="licenses" {w.set_licenses(ModelRc::default());}
+        if old.is_empty()!=s.is_empty() {
+            self.send(w,json!({"op":"panel","open":!s.is_empty()}));
+        }
         w.set_tip("".into()); w.set_sheet(s.into());
     }
     pub(super) fn search(&mut self,w:&Navigation){
@@ -170,6 +174,15 @@ impl App {
                 self.send(w,json!({"op":"end"}));
             }
             "listen"=>self.send(w,json!({"op":"listen","enabled":!w.get_listening()})),
+            "auto-update"=>self.send(w,json!({"op":"auto-update","enabled":!w.get_auto_update()})),
+            "skip-update"=>{self.send(w,json!({"op":"skip-update"}));self.sheet(w,"");}
+            "licenses"=>{
+                let text=concat!(include_str!("../native/components.txt"),"\n\n",include_str!("../../LICENSE"),"\n\n",
+                    include_str!("../third_party/onnxruntime-1.23.2/LICENSE"),"\n\n",
+                    include_str!("../third_party/onnxruntime-1.23.2/ThirdPartyNotices.txt"));
+                w.set_licenses(model(text.lines().map(slint::SharedString::from).collect()));
+                self.sheet(w,"licenses");
+            }
             "start"|"replace"|"om"|"ocr"|"stop"|"share"|"update"|"clear-inbox"=>{
                 if k=="ocr" && !self.map.browsed{self.map.camera.follow=true;}
                 if k!="clear-inbox"{self.sheet(w,"");}
@@ -191,7 +204,7 @@ impl App {
             }
             "manual"=>self.send(w,json!({"op":"manual","coord":w.get_xyz().as_str(),"time":w.get_stamp().as_str()})),
             "page"=>{unsafe{open_page(self.release_page.encode_utf16().chain([0]).collect::<Vec<_>>().as_ptr());}}
-            "install"=>{w.set_installable(false);self.send(w,json!({"op":"install"}));}
+            "install"=>{w.set_installable(false);w.set_downloading(true);self.send(w,json!({"op":"install"}));}
             "exit"=>{let _=slint::quit_event_loop();}
             _=>{}
         }

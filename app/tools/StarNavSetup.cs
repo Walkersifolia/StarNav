@@ -21,13 +21,15 @@ internal sealed class StarNavSetup : Form
         using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("StarNav.payload"))
         using (var archive = new ZipArchive(stream, ZipArchiveMode.Read))
         {
-            Application.Run(new StarNavSetup(archive, pid));
+            string name = pid.HasValue && args.Length > 2 ? Path.GetFileName(args[2]) : "StarNav.exe";
+            Application.Run(new StarNavSetup(archive, pid, name));
         }
     }
 
     private readonly ZipArchive payload;
     private readonly long totalBytes;
     private readonly int? oldPid;
+    private readonly string programName;
     private readonly TextBox folder = new TextBox();
     private readonly Button browse = new Button();
     private readonly Button action = new Button();
@@ -35,10 +37,11 @@ internal sealed class StarNavSetup : Form
     private readonly Label status;
     private readonly Label detail;
 
-    private StarNavSetup(ZipArchive archive, int? pid)
+    private StarNavSetup(ZipArchive archive, int? pid, string name)
     {
         payload = archive;
         oldPid = pid;
+        programName = name;
         string version = Assembly.GetExecutingAssembly().GetName().Version.ToString(3);
         foreach (var file in archive.Entries) totalBytes += file.Length;
 
@@ -174,6 +177,7 @@ internal sealed class StarNavSetup : Form
         {
             string relative = file.FullName;
             if (relative.StartsWith("personal/", StringComparison.OrdinalIgnoreCase)) continue;
+            if (relative == "StarNav.exe") relative = programName;
 
             string path = Path.Combine(target, relative.Replace('/', Path.DirectorySeparatorChar));
             Directory.CreateDirectory(Path.GetDirectoryName(path));
@@ -205,7 +209,7 @@ internal sealed class StarNavSetup : Form
 
     private void Launch(string target)
     {
-        Process.Start(new ProcessStartInfo(Path.Combine(target, "StarNav.exe")) {
+        Process.Start(new ProcessStartInfo(Path.Combine(target, programName)) {
             Arguments = oldPid.HasValue ? "--finish-update " + Process.GetCurrentProcess().Id : "",
             WorkingDirectory = target, UseShellExecute = true
         });

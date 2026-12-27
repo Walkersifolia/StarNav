@@ -3,11 +3,11 @@ using namespace System.Security.Cryptography.X509Certificates
 using namespace System.IO.Compression
 
 # PowerShell 7 on Windows. Use the existing runtime assets and rebuild the product.
-param([string]$Repository='Walkersifolia/StarNav', [string]$FromVersion, [string[]]$ChangedFiles=@())
+param([string]$Repository='Walkersifolia/StarNav', [string]$FromVersion, [string[]]$ChangedFiles=@(), [string]$RuntimeDirectory='StarNav')
 $ErrorActionPreference = 'Stop'
 $app = Split-Path -Parent $PSScriptRoot
 $project = Split-Path -Parent $app
-$runtime = Join-Path $project 'StarNav'
+$runtime = Join-Path $project $RuntimeDirectory
 $work = Join-Path $app 'target\scratch'
 $env:TEMP = $env:TMP = $env:TMPDIR = $work
 $null = [IO.Directory]::CreateDirectory($work)
@@ -37,7 +37,7 @@ if ([IO.File]::Exists($keyPath)) {
 }
 $public = [Convert]::ToBase64String($cert.RawData)
 $pin = $cert.GetCertHashString($sha)
-& "$PSScriptRoot\build-starnav.ps1" -ProgramOnly -Repository $Repository -PublisherSha256 $pin -ProjectCertificate $public
+& "$PSScriptRoot\build-starnav.ps1" -ProgramOnly -Runtime $RuntimeDirectory -Repository $Repository -PublisherSha256 $pin -ProjectCertificate $public
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 $cer = Join-Path $work 'StarNav.cer'
@@ -59,7 +59,6 @@ foreach ($path in $program) { Sign-Product (Join-Path $runtime $path) }
 $assets = @(
     'msvcp140.dll','msvcp140_1.dll','vcruntime140.dll','vcruntime140_1.dll',
     'ocr/inference.onnx','ocr/inference.yml','ocr/onnxruntime.dll',
-    'licenses/StarNav-MIT.txt','licenses/ONNX-Runtime.txt','licenses/ONNX-ThirdPartyNotices.txt','licenses/components.txt',
     'data/nyx1.json','data/terrain.png','data/wetland.png'
 ) + @(Get-ChildItem -LiteralPath "$runtime\data" -Filter '*.webp' -File | ForEach-Object { 'data/' + $_.Name })
 

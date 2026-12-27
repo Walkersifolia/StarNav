@@ -3,7 +3,7 @@ use crate::{bodies, map::string, navigation::{Flight, Site, Point}, places::{Pla
     timing::{self, Clock, Sample, SEC, tick}, reader::Reader, Navigation, with_app};
 use serde_json::{json,Value};
 use slint::ComponentHandle;
-use crate::releases::{Offer,Updates};
+use crate::releases::{Check,Updates,discard};
 use std::{ffi::{c_char,CStr},io,path::PathBuf,sync::mpsc::{self,Sender,Receiver,RecvTimeoutError},thread,time::Duration};
 
 pub fn bin()->PathBuf {std::env::current_exe().unwrap().parent().unwrap().to_path_buf()}
@@ -31,7 +31,7 @@ extern "C" fn press_escape(){
 pub enum Event {
     Command(Value), Clipboard(String,i64,i64), Calibration(Result<Clock,String>),
     Frame(u64,String), Stopped(u64,bool), Quit,
-    Checked(Result<Option<Offer>,String>), Progress(String), Downloaded(Result<PathBuf,String>),
+    Checked(Result<Check,String>), Progress(String), Downloaded(Result<(),String>),
 }
 pub struct Service {tx:Sender<Event>,ui:slint::Weak<Navigation>,thread:thread::JoinHandle<()>}
 impl Service {
@@ -60,12 +60,12 @@ impl Service {
 struct Session {
     ui:slint::Weak<Navigation>,tx:Sender<Event>,places:Places,flight:Flight,reader:Reader,clock:Clock,
     scope:&'static str,waiting:Option<Sample>,latest:i64,details:bool,mini:bool,listening:bool,
-    updates:Updates,
+    updates:Updates,panel_open:bool,
 }
 impl Session {
     fn open(ui:slint::Weak<Navigation>,tx:Sender<Event>,listening:bool)->Result<Self,String>{
         Ok(Self{ui,tx,places:Places::open(bin())?,flight:Flight::new(),reader:Reader::default(),clock:Clock::Waiting,
-            scope:"",waiting:None,latest:-1,details:false,mini:false,listening,updates:Updates::default()})
+            scope:"",waiting:None,latest:-1,details:false,mini:false,listening,updates:Updates::default(),panel_open:false})
     }
     fn emit(&self,v:Value){let _=self.ui.upgrade_in_event_loop(move|w|crate::receive(&w,v));}
     fn toast(&self,text:&str){self.emit(json!({"event":"toast","text":text,"duration":3600}));}
@@ -88,7 +88,8 @@ impl Session {
         self.emit(self.places.catalogue());
         match self.places.load(){Ok(m)=>self.emit(m),Err(e)=>self.toast(&e)}
         if !self.listening {self.toast("无法接收游戏定位和航标");}
-        if let Err(e)=self.updates.check(self.tx.clone(),false){self.toast(&e);}
+        if let Err(e)=self.updates.startup(self.tx.clone(),&self.places){self.toast(&e);}
+        self.emit(json!({"event":"update-options","auto":self.updates.options["auto"]}));
         self.source();
         let mut last_age=None;
         loop {
@@ -114,8 +115,13 @@ impl Session {
                     self.updates.busy=false;
                     let manual=std::mem::take(&mut self.updates.manual);
                     match result {
-                        Ok(Some(offer))=>{self.updates.pending=Some(offer);if manual {self.toast(if self.flight.active.is_some(){"结束导航后查看新版"}else{""});}},
-                        Ok(None) if manual=>self.toast(concat!("已是最新版 · v",env!("CARGO_PKG_VERSION"))),Err(e) if manual=>self.toast(&e),_=>{}
+                        Ok(Check::New(offer)) if manual || (self.updates.options["auto"]==true && self.updates.options["skip"]!=offer.version.as_str())=>{
+                            self.updates.pending=Some(offer);
+                            if manual {self.toast(if self.flight.active.is_some(){"结束导航后查看新版"}else{""});}
+                        }
+                        Ok(Check::Current) if manual=>self.toast(concat!("已是最新版 · v",env!("CARGO_PKG_VERSION"))),
+                        Ok(Check::Ahead(v)) if manual=>self.toast(&format!("当前版本比已发布的 v{v} 更新")),
+                        Err(e) if manual=>self.toast(&e),_=>{}
                     } Ok(())
                 }
                 Event::Progress(text)=>{if self.updates.shown.is_some(){self.emit(json!({"event":"progress","text":text}));}Ok(())}
@@ -123,31 +129,29 @@ impl Session {
                 _=>Ok(()),
             };
             if let Err(e)=result{self.toast(&e);}
-            if self.flight.active.is_none() && !self.mini && !self.details && self.updates.shown.is_none(){
+            if self.flight.active.is_none() && !self.mini && !self.panel_open && self.updates.shown.is_none(){
                 if let Some(offer)=self.updates.pending.take(){self.emit(offer.message());self.updates.shown=Some(offer);}
             }
         }
-        self.reader.stop();self.updates.dismiss();
+        self.reader.stop();self.updates.close();
     }
-    fn downloaded(&mut self,result:Result<PathBuf,String>){
-        self.updates.busy=false;
+    fn downloaded(&mut self,result:Result<(),String>){
+        let path=self.updates.finish_download();
         if self.updates.shown.is_none(){
-            if let Ok(path)=result {let _=std::fs::remove_file(path);}
+            discard(&path);
             return;
         }
-        let result=result.and_then(|path|{
+        let result=result.and_then(|()|{
             if self.mini || self.flight.active.is_some(){
-                let _=std::fs::remove_file(path);
                 return Err("请结束导航后重新检查更新".into());
             }
+            let exe=std::env::current_exe().map_err(|e|e.to_string())?;
             std::process::Command::new(&path).arg("--update").arg(std::process::id().to_string())
-                .current_dir(bin()).spawn().map_err(|e|{
-                    let _=std::fs::remove_file(path);e.to_string()
-                })
+                .arg(exe.file_name().unwrap()).current_dir(exe.parent().unwrap()).spawn().map_err(|e|e.to_string())
         });
         match result{
             Ok(_)=>{self.reader.finish_for_update();self.emit(json!({"event":"exit"}));}
-            Err(e)=>self.emit(json!({"event":"progress","text":e}))
+            Err(e)=>{discard(&path);self.emit(json!({"event":"progress","text":e,"finished":true}));}
         }
     }
     fn calibrate(&mut self,result:Result<Clock,String>){
@@ -275,6 +279,20 @@ impl Session {
                 if self.flight.live().is_some_and(|f|f.sample.manual.is_none()) && s.tick<=self.latest {return Err("这份坐标比当前定位早".into());}
                 self.latest=self.latest.max(s.tick);self.apply(s,false);
                 self.emit(json!({"event":"done","form":"manual"}));
+            }
+            "panel"=>self.panel_open=a["open"]==true,
+            "auto-update"=>{
+                let mut options=self.updates.options.clone();
+                options["auto"]=a["enabled"].clone();
+                self.places.save_update_options(&options)?;
+                self.updates.options=options;
+                self.emit(json!({"event":"update-options","auto":self.updates.options["auto"]}));
+            }
+            "skip-update"=>{
+                if let Some(offer)=&self.updates.shown{
+                    self.updates.options["skip"]=offer.version.clone().into();
+                    self.places.save_update_options(&self.updates.options)?;
+                }
             }
             "update"=>{self.updates.check(self.tx.clone(),true)?;self.toast("正在检查更新…");}
             "later"=>self.updates.dismiss(),

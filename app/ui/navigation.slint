@@ -87,6 +87,9 @@ export component Navigation inherits Window {
     in property <string> download;
     in property <string> progress;
     in property <bool> installable;
+    in property <bool> downloading;
+    in property <bool> auto-update;
+    in property <[string]> licenses;
     in property <string> at-name;
     in property <string> at-coord;
     in property <float> at-x;
@@ -106,7 +109,7 @@ export component Navigation inherits Window {
     private property <bool> searching: sheet == "search" && (scope != "search" || query != "");
     private property <bool> locating: sheet == "locate";
     private property <bool> plans: !mini && preview != "" && !searching && sheet != "atlas";
-    private property <bool> modal: sheet == "save" || sheet == "replace" || sheet == "enable" || sheet == "details" || sheet == "update";
+    private property <bool> modal: sheet == "save" || sheet == "replace" || sheet == "enable" || sheet == "details" || sheet == "update" || sheet == "licenses";
     private property <length> gutter: mini ? 8px : 16px;
     private property <length> top-y: mini ? 24px : 64px;
     private property <length> panel-w: 348px;
@@ -423,6 +426,8 @@ export component Navigation inherits Window {
             MenuRow { compact:root.mini; label:"不透明度"; state-text:root.alpha + "%"; clicked => {root.action("alpha");} }
             Rectangle { height:1px; background:Palette.border; }
             if !root.mini: MenuRow { label:"检查更新"; state-text:"v" + root.version; clicked => {root.action("update");} }
+            if !root.mini: MenuRow { label:"启动时检查更新"; toggle:true; checked:root.auto-update; clicked => {root.action("auto-update");} }
+            if !root.mini: MenuRow { label:"开源许可"; clicked => {root.action("licenses");} }
             if root.mini: MenuRow { height:26px; compact:true; label:"退出导航软件"; clicked => {root.action("exit");} }
         }
     }
@@ -470,9 +475,21 @@ export component Navigation inherits Window {
     if root.modal: Rectangle {
         background:root.driving ? #0d0b081f : #0d0b086e;
         TouchArea { scroll-event(e) => {return accept;} }
-        Card {
+        if root.sheet == "licenses": Card {
+            width:min(720px, parent.width - 48px); height:parent.height - 80px;
+            x:(parent.width - self.width)/2; y:40px; background:Palette.surface;
+            VerticalLayout { padding:14px; spacing:10px;
+                Head { label:"开源许可"; close => {root.action("close");} }
+                ListView {
+                    for line in root.licenses: Fine {
+                        text:line; wrap:char-wrap; height:max(16px,self.preferred-height);
+                    }
+                }
+            }
+        }
+        if root.sheet != "licenses": Card {
             width: min(root.driving && !root.mini ? parent.width - root.panel-w - 3 * root.gutter : parent.width - 2 * root.gutter,
-                root.sheet == "details" ? 612px : 348px);
+                root.sheet == "details" ? 612px : root.sheet == "update" ? 464px : 348px);
             height:min(parent.height - 40px, form.preferred-height + 28px);
             x:root.driving && !root.mini ? parent.width - self.width - root.gutter : (parent.width - self.width) / 2;
             y:root.mini ? parent.height - self.height - root.gutter : (parent.height - self.height) / 2;
@@ -518,11 +535,14 @@ export component Navigation inherits Window {
                     if root.sheet == "update": VerticalLayout { spacing:10px;
                         Copy { text:root.release; color:Palette.accent; }
                         Copy { text:root.notes; wrap:char-wrap; }
-                        Fine { text:root.download; }
+                        Fine { text:root.download; wrap:char-wrap; }
                         if root.progress != "": Fine { text:root.progress; }
-                        Action { label:"查看发布页"; flat:true; clicked => {root.action("page");} }
                         HorizontalLayout { spacing:8px;
-                            Action { label:"暂不更新"; clicked => {root.action("close");} }
+                            Action { label:"查看发布页"; flat:true; clicked => {root.action("page");} }
+                            if root.installable: Action { label:"跳过此版本"; flat:true; clicked => {root.action("skip-update");} }
+                        }
+                        HorizontalLayout { spacing:8px;
+                            Action { label:root.downloading ? "取消下载" : root.installable ? "稍后" : "关闭"; clicked => {root.action("close");} }
                             if root.installable: Action { label:"更新并重启"; primary:true; clicked => {root.action("install");} }
                         }
                     }
