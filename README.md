@@ -1,62 +1,49 @@
-# 星纬导航 · StarNav
+<h1 align="center">星纬导航 · StarNav</h1>
+<p align="center">《星际公民》地表导航　·　Windows 64 位　·　v0.1.1</p>
+<p align="center"><a href="#定位">定位</a>　·　<a href="#飞到目的地">飞到目的地</a>　·　<a href="#收藏和分享">收藏和分享</a>　·　<a href="#to-do">To Do</a></p>
 
-Windows x64 上的《星际公民》二维地表导航工具。选一个地标或任意地面位置，比较地面设施、轨道标记（OM）和当前位置三种出发参考。开始导航后，大地图与置顶小地图共用同一个窗口和目的地。
+想去的地方没有量子点？在地图上点一下，星纬会帮你找附近能跳的设施。跳过去，打开置顶小地图，照着方位和距离飞完最后一段。
 
-## 安装和启动
+![星纬导航实机画面：从左到右是斯坦顿、派罗、尼克斯。左上角可以直接搜索星球或地点。](docs/guide/systems.jpg)
 
-玩家初次安装只需要 `StarNav-0.1.1-Setup.exe`，完成后直接打开 `StarNav.exe`。使用本仓库时直接双击 [StarNav/StarNav.exe](StarNav/StarNav.exe)，保留整个 `StarNav` 目录。不用 CMD、Python、Rust 或编译工具。
+**第一次用**　双击 `StarNav-0.1.1-Setup.exe`，选好安装位置，装完点「启动星纬导航」。已有完整文件夹的话，直接双击 [StarNav.exe](StarNav/StarNav.exe)。
 
-- 浏览星系，点击行星或卫星，或直接输入中英文地名、编号和别名。`Shift` + 左键可选图标下的地面。选点只预览路线，确认后才改道。右键可收藏地点或生成离线航标。
-- 右键空地只收藏水平位置；右键玩家图标收藏右键时的位置和实测基准高度。
-- 在游戏中发送 `/showlocation` 可更新一次位置。需要连续定位时，先在游戏控制台打开 `r_DisplayInfo 1`，再开启「连续定位」。右上角坐标行在本机处理。位置无法确定时可选择定位范围。
-- 点进十字军本星展开奥里森平台航图。按「全图」看整颗星球，按「奥里森」回到平台区。「图层 → 云层」只影响十字军；云纹是自绘背景，地点按实际坐标标注。
-- 星系和行星系采用静态 XY 俯视，尼克斯只开放 Nyx I。跨星系航行和量子路线仍由游戏负责。Pyro V 使用经纬网与地点参考；ArcCorp 图显示城区材质分布，不表示道路或楼层。Fuego 的经度按固定相位估算。
+## 定位
 
-## 仓库内容
+**想边飞边看位置**，先在游戏控制台输入 `r_DisplayInfo 1`，让坐标显示在屏幕右上角。再点星纬左下角的「连续定位」，开启后切回游戏。星纬大约每 2 秒更新一次，切出游戏时暂停。
 
-| 位置 | 内容 |
-|---|---|
-| `StarNav/` | 主程序、`capture/PanelReader.exe` 采集程序、Windows 所需运行库及 `licenses/` 声明。 |
-| `StarNav/data/` | 自制彩色底图、奥里森局部云图、Nyx I 湿地层和地点实例表。 |
-| `StarNav/ocr/` | PP-OCRv6 Medium 模型、字典与 ONNX Runtime。 |
-| `app/` | Rust、Slint、C++、C# 源码，原创星图、图标、构建脚本、Cargo 依赖清单和 ONNX Runtime 头文件。 |
-| `app/data/` | 编译内嵌的星系、地点和中英文名称表，以及离线制表用的 Nyx I 实例。 |
-| `app/tools/catalog/` | 制图、地点制备、词表拼接脚本。正常运行和编译均不需要重画。 |
+**只想看一眼自己在哪**，在游戏聊天框里发送 `/showlocation`。每发一次，位置更新一次。
 
-## 修改代码后重新编译
+看到「定位待确认」时，点它选你当前所在的星系。比如人在斯坦顿，正看派罗的地图，这里就选斯坦顿。
 
-Windows x64 需要 Rust MSVC 工具链、Visual Studio C++ 构建工具、Windows SDK 与 .NET Framework 4.x 编译器。仓库已附运行资源，不另存一份大地图和模型。在仓库根目录运行：
+## 飞到目的地
 
-```powershell
-powershell.exe -NoProfile -File .\app\tools\build-starnav.ps1 -ProgramOnly
-```
+1. **选个地方。** 在左上角搜中文名或英文名，比如 `Orison`。想去一片空地，就从首页点进星系，选好星球，在地图上点一下。地标挡住了？按住 <kbd>Shift</kbd> 再点左键，就能选中图标下面的地面。
+2. **挑个起点。** 点路线卡片切换方案。实线是你选的路线，虚线是备选。能量子到附近设施，就先在游戏里跳过去；已经离得很近，直接选「当前位置」。选了 OM（轨道标记），就先在游戏里找到对应的 OM。
+3. **打开「置顶小地图」。** 到了起点，等位置刷新。用手动定位的话，再发一次 `/showlocation`。小地图上的方位是从你所在的位置看向目标的方向。比如显示 **090°**，就往正东飞。
 
-命令在 `StarNav/` 下更新主程序、采集程序和声明，沿用已有的地图、模型与运行库。启动时后台检查一次，也可在「更多 → 检查更新」查看当前版本。默认更新源为 `Walkersifolia/StarNav` 的最新正式 Release，客户端匿名读取，私有仓库的发布信息对它不可见。提交代码不触发升级。
+| 飞行中想做什么 | 怎么操作 |
+| :--- | :--- |
+| 看清附近地形 | 滚轮缩放，按住左键拖动。点「跟随」回到自己的位置。 |
+| 挪动小地图 | 拖顶部短柄，拉边缘调大小。「更多」里可以调透明度。 |
+| 途中看看别处 | 点「恢复大窗」，再点别的地点。原路线会保留。 |
+| 换目的地 | 选好新地点，点「更改目的地」→「确认更改」。 |
+| 找奥里森的平台 | 选十字军本星，点「全图」看整颗星球，点「奥里森」回到平台区。 |
 
-## 生成安装包与增量包
+## 收藏和分享
 
-在有发布签名身份的本机，用 PowerShell 7 执行 `.\app\tools\package-starnav.ps1`。将同版程序和资源打成 `dist/StarNav-版本-Setup.exe`，不包含 `personal/`。首次运行会创建当前 Windows 用户专用的项目自签名身份 `StarNav-signing.dpapi`，不上传该文件。其他电脑新建的身份不能签发原用户的更新。
+- **记下落脚点**：在大地图上右键自己的位置，选「收藏此处」，连当前高度一起存。右键地图上的空地，就只记平面位置。下次从右上角「收藏」里选它，直接导航过去。
+- **叫队友来集合**：右键集合点，选「分享位置」，把整段 `SC1-` 开头的航标发给队友。队友打开「更多」里的「接收定位和航标」，复制整段文字就能收藏。你飞走后，集合点还在原地。
 
-下一版本从 0.1.1 升级时，传入 `-FromVersion '0.1.1'` 同时生成只含主程序和采集组件的增量包。资源变动时用 `-ChangedFiles 'data/daymar.webp','data/yela.webp'` 指定所有变化的资源。完整包和增量包作为同一正式 Release 的附件。星纬优先选对应的增量包；没有匹配项时提示完整包大小。用户点「更新并重启」后，安装程序等待星纬退出，覆盖对应文件并重开星纬。0.1.0 未嵌入签名身份，需要手动安装一次。
+## To Do
 
-## 只更新地图
+- [ ] 校准 Fuego 的经度，目前按估算位置显示。
+- [ ] 完善 Pyro V 的地图和自动定位。目前能看经纬网和地标，只拿到坐标时需要手选 Pyro V。
+- [ ] 补齐部分地名的中文译名。
+- [ ] 补上收藏的改名和删除功能。
+- [ ] 完善 Nyx I 矿物分析。目前可以在「图层」里看湿地推测区。
+- [ ] 开放正式下载和软件内更新。
 
-制图使用 Python、NumPy 和 Pillow；V4 与 ArcCorp 另需 zstandard 和本机游戏包，V4 还使用 StarBreaker。输入路径见 `app/tools/catalog/terrain.py`。在根目录设置工作目录，然后执行所需的一条制图命令：
+---
 
-```powershell
-$env:TEMP = $env:TMP = $env:TMPDIR = (New-Item -ItemType Directory -Force .\app\target\scratch).FullName
-$env:DOTNET_BUNDLE_EXTRACT_BASE_DIR = $env:DOTNET_CLI_HOME = $env:TEMP
-python.exe -B .\app\tools\catalog\terrain.py daymar
-python.exe -B .\app\tools\catalog\arccorp.py
-python.exe -B .\app\tools\catalog\crusader.py
-```
-
-从 `app/data/` 的 PNG 母版用 `python.exe -B .\app\tools\catalog\pack_maps.py daymar` 生成 `StarNav/data/daymar.webp`。十字军同时传入 `crusader orison`。Nyx I 和湿地层保持原来的 PNG。只改图像、不改投影或内嵌数据时无需重新编译。
-
-## 许可证与来源
-
-StarNav 自有代码采用 [MIT 许可证](LICENSE)，版权归 WalkerTian 所有。该许可不涵盖第三方组件、模型、游戏数据、地点目录、译文或底图。
-
-地点与天体参数参考 [StarMap](https://starmap.space/)。软件使用 Slint、PP-OCRv6 Medium 和 ONNX Runtime，组件出处见 [components.txt](app/native/components.txt)。第三方代码、模型、游戏资料和译文的权利分别归各自权利人所有。
-
-StarNav 是 WalkerTian 开发的非官方社区工具。
+<p align="center">WalkerTian 制作的非官方社区工具　·　地标参考 <a href="https://starmap.space/">StarMap</a>　·　自有代码采用 <a href="LICENSE">MIT 许可</a></p>
