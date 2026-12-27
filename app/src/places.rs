@@ -3,7 +3,7 @@ use crate::navigation::{Site,Point};
 use crate::map::{string,items};
 use crate::bodies::{self, BODIES, NAMES, STARMAP, SURFACES};
 use serde_json::{Value,json};
-use std::{collections::{BTreeMap,HashMap},ffi::{c_char,c_void,CStr,CString},path::PathBuf,fs};
+use std::{collections::{BTreeMap,HashMap},ffi::{c_char,c_void,CStr,CString},os::windows::ffi::OsStrExt,path::{Path,PathBuf},fs};
 
 pub struct Entry {pub site:Site, keys:Vec<String>, detail:String}
 pub struct Places {
@@ -16,11 +16,29 @@ fn norm(s:&str)->String {
 }
 fn text(p:*const c_char)->String {unsafe{CStr::from_ptr(p)}.to_string_lossy().into_owned()}
 fn cs(v:&str)->CString{CString::new(v).unwrap()}
+fn personal_file(root:&Path)->Result<PathBuf,String>{
+    const DB:&str="personal/bookmarks.sqlite3";
+    let file=PathBuf::from(std::env::var_os("LOCALAPPDATA").ok_or("找不到当前用户的应用数据目录")?).join("StarNav").join(DB);
+    let old=root.join(DB);
+    if old.is_file() && !file.exists(){
+        fs::create_dir_all(file.parent().unwrap()).map_err(|e|e.to_string())?;
+        // A game tool is often installed on a different drive from the Windows profile.
+        extern "system" {fn MoveFileExW(from:*const u16,to:*const u16,flags:u32)->i32;}
+        const MOVEFILE_COPY_ALLOWED:u32=2;
+        let wide=|p:&Path|p.as_os_str().encode_wide().chain([0]).collect::<Vec<_>>();
+        if unsafe{MoveFileExW(wide(&old).as_ptr(),wide(&file).as_ptr(),MOVEFILE_COPY_ALLOWED)}==0{
+            return Err(std::io::Error::last_os_error().to_string());
+        }
+        let _=fs::remove_dir(old.parent().unwrap());
+    }
+    Ok(file)
+}
 type Row=extern "C" fn(*mut c_void,*const c_char,*const c_char,i32,f64,f64,i32,f64,*const c_char,*const c_char,*const c_char);
 extern "C" {
     fn read_update_options(path:*const c_char,data:*mut *const c_char)->*const c_char;
     fn write_update_options(path:*const c_char,data:*const c_char)->*const c_char;
     fn get_marks(path:*const c_char,ctx:*mut c_void,row:Row)->*const c_char;
+    fn edit_mark(path:*const c_char,id:*const c_char,name:*const c_char)->*const c_char;
     fn add_mark(path:*const c_char,name:*const c_char,icon:i32,lat7:i32,lon7:i32,lat:f64,lon:f64,known:i32,alt:f64,note:*const c_char,cat:*const c_char,origin:*const c_char,body:*const c_char,added:*mut i32)->*const c_char;
 }
 extern "C" fn record(ctx:*mut c_void,id:*const c_char,name:*const c_char,icon:i32,lat:f64,lon:f64,known:i32,alt:f64,category:*const c_char,note:*const c_char,body:*const c_char){
@@ -81,7 +99,7 @@ impl Places {
             }
         }
         let sites=index.iter().map(|e|e.site.clone()).collect();
-        Ok(Self{sites,index,marks:vec![],file:root.join("personal/bookmarks.sqlite3"),pending:vec![],context:None})
+        Ok(Self{sites,index,marks:vec![],file:personal_file(&root)?,pending:vec![],context:None})
     }
     pub fn catalogue(&self)->Value{
         let mut counts=BTreeMap::new();for s in &self.sites{*counts.entry(&s.kind).or_insert(0)+=1;}
@@ -150,12 +168,18 @@ impl Places {
         }
         Ok(json!({"event":"marks","items":self.marks.iter().map(|e|e.site.display()).collect::<Vec<_>>()}))
     }
+    pub fn edit_mark(&self,id:&str,name:Option<&str>)->Result<(),String>{
+        let name=name.map(mark_name).transpose()?;
+        let err=unsafe{edit_mark(cs(&self.file.to_string_lossy()).as_ptr(),cs(id).as_ptr(),
+            name.as_ref().map_or(std::ptr::null(),|s|s.as_ptr()))};
+        if !err.is_null(){return Err(text(err));}Ok(())
+    }
     pub fn save(&self,site:&Site,title:&str,icon:u8,note:&str,category:&str)->Result<bool,String>{
-        let title=title.trim();if !valid_name(title){return Err("请填写地点名称，最多 72 个字符、160 字节".into());}
+        let title=mark_name(title)?;
         fs::create_dir_all(self.file.parent().unwrap()).map_err(|e|e.to_string())?;
         // A free map point has no height. A player bookmark keeps the sampled one.
         let mut added=0;let (lat,lon)=key(site);let alt=site.p.alt;
-        let err=unsafe{add_mark(cs(&self.file.to_string_lossy()).as_ptr(),cs(title).as_ptr(),icon.into(),lat,lon,site.p.lat,site.p.lon,alt.is_some() as i32,alt.unwrap_or(0.),cs(note).as_ptr(),cs(category).as_ptr(),cs(&site.id).as_ptr(),cs(site.p.map.body.id).as_ptr(),&mut added)};
+        let err=unsafe{add_mark(cs(&self.file.to_string_lossy()).as_ptr(),title.as_ptr(),icon.into(),lat,lon,site.p.lat,site.p.lon,alt.is_some() as i32,alt.unwrap_or(0.),cs(note).as_ptr(),cs(category).as_ptr(),cs(&site.id).as_ptr(),cs(site.p.map.body.id).as_ptr(),&mut added)};
         if !err.is_null(){return Err(text(err));}Ok(added!=0)
     }
     pub fn inbox(&self,fresh:bool)->Value{
@@ -173,6 +197,11 @@ fn key(s:&Site)->(i32,i32){
     if lon==1_800_000_000{lon=-lon;}if lat.abs()==900_000_000{lon=0;}(lat,lon)
 }
 fn valid_name(t:&str)->bool{!t.is_empty() && t==t.trim() && t.len()<=160 && t.chars().count()<=72 && !t.chars().any(char::is_control)}
+fn mark_name(title:&str)->Result<CString,String>{
+    let title=title.trim();
+    if !valid_name(title){return Err("请填写地点名称，最多 72 个字符、160 字节".into());}
+    Ok(cs(title))
+}
 fn crc(data:&[u8])->u16 {
     let mut r=0xffff;for &byte in data{r^=(byte as u16)<<8; for _ in 0..8 {r=if r&0x8000!=0{(r<<1)^0x1021}else{r<<1};}}r
 }

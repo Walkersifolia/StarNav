@@ -78,7 +78,7 @@ internal sealed class StarNavSetup : Form
 
         progress.SetBounds(28, 142, 468, 14);
         progress.Visible = false;
-        detail = AddLabel("", 26, 169, 470, 26);
+        detail = AddLabel("收藏和更新偏好按 Windows 用户保存，重装后仍可使用。", 26, 169, 470, 26);
         detail.ForeColor = muted;
         action.SetBounds(362, 192, 134, 40);
         action.Text = "开始安装";
@@ -132,6 +132,7 @@ internal sealed class StarNavSetup : Form
         folder.Visible = browse.Visible = action.Visible = false;
         progress.Visible = true;
         status.Text = oldPid.HasValue ? "正在等待星纬导航退出…" : "正在安装…";
+        detail.Text = "";
         if (oldPid.HasValue)
             progress.Style = ProgressBarStyle.Marquee;
 
@@ -158,7 +159,7 @@ internal sealed class StarNavSetup : Form
                     return;
                 }
                 status.Text = "安装完成";
-                detail.Text = "";
+                detail.Text = "第一次用？打开星纬，点右上角的「指南」。";
                 progress.Value = 100;
                 action.Text = "启动星纬导航";
                 action.Click += delegate { Launch(target); };

@@ -34,6 +34,7 @@ impl App {
     }
     pub(super) fn sheet(&mut self,w:&Navigation,s:&str){
         let old=w.get_sheet();
+        let s=if old=="rename-list" && s.is_empty() {"search"}else{s};
         if old==s{return;}
         self.click.stop();self.start=None;
         if old=="details" || s=="details" {
@@ -116,7 +117,8 @@ impl App {
         match k {
             "close"=>{self.sheet(w,"");}
             "hide-notice"=>w.set_notice("".into()),
-            "more"|"atlas"|"locate"|"layers"|"details"|"enable"=>self.sheet(w,if w.get_sheet()==k{""}else{k}),
+            "more"|"position"|"window"|"guide"|"about"|"atlas"|"locate"|"layers"|"details"|"enable"|"rename"|"rename-list"=>
+                self.sheet(w,if w.get_sheet()==k{""}else{k}),
             "overview"=>self.browse(w,"",false,true),
             "fly"|"land"=>self.browse(w,arg,k=="land",true),
             "back"=>self.browse(w,atlas::parent(self.view,self.map.page),false,true),
@@ -195,6 +197,11 @@ impl App {
                 unsafe{window_effects(*pin as i32,*alpha);}
             }
             "save"=>{w.set_mark_name("".into());w.set_mark_note("".into());w.set_mark_category("".into());self.sheet(w,"save");}
+            "rename-mark"=>self.send(w,json!({"op":k,"id":w.get_mark_id().as_str(),"name":w.get_mark_name().as_str()})),
+            "delete-mark"=>{
+                if w.get_sheet()=="context"{self.sheet(w,"");}
+                self.send(w,json!({"op":k,"id":arg}));
+            }
             "save-point"=>self.send(w,json!({"op":"save","name":w.get_mark_name().as_str(),"icon":w.get_mark_icon(),
                 "category":w.get_mark_category().as_str(),"note":w.get_mark_note().as_str()})),
             "collect"=>self.send(w,json!({"op":"collect","index":arg.parse::<i32>().unwrap()})),

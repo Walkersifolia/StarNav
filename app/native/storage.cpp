@@ -61,6 +61,17 @@ extern "C" const char* get_marks(const char* path,void* ctx,Row row){
     return rc==SQLITE_DONE?nullptr:q.error();
 }
 
+extern "C" const char* edit_mark(const char* path,const char* id,const char* name){
+    Query q;
+    if(sqlite3_open_v2(path,&q.db,SQLITE_OPEN_READWRITE,nullptr)!=SQLITE_OK)return q.error();
+    const char* sql=name ? "UPDATE bookmarks SET name=?2 WHERE id=?1 AND basis=1"
+                         : "DELETE FROM bookmarks WHERE id=?1 AND basis=1";
+    if(sqlite3_prepare_v2(q.db,sql,-1,&q.stmt,nullptr)!=SQLITE_OK)return q.error();
+    sqlite3_bind_text(q.stmt,1,id,-1,SQLITE_STATIC);
+    if(name)sqlite3_bind_text(q.stmt,2,name,-1,SQLITE_STATIC);
+    return sqlite3_step(q.stmt)==SQLITE_DONE?nullptr:q.error();
+}
+
 extern "C" const char* add_mark(const char* path,const char* name,int icon,int lat7,int lon7,double lat,double lon,
                                 int known,double alt,const char* note,const char* category,const char* origin,const char* body,int* added){
     Query q;

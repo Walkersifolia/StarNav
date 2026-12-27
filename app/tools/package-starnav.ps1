@@ -64,13 +64,26 @@ $assets = @(
 
 $csc = Join-Path $env:SystemRoot 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 $info = Join-Path $work 'StarNavSetupVersion.cs'
+$paths = (($program + $assets) | ForEach-Object { '"' + $_ + '"' }) -join ','
 [IO.File]::WriteAllText($info, @"
 using System.Reflection;
-[assembly: AssemblyTitle("StarNav Setup")]
 [assembly: AssemblyProduct("StarNav")]
 [assembly: AssemblyCompany("WalkerTian")]
 [assembly: AssemblyVersion("$version.0")]
+#if UNINSTALL
+[assembly: AssemblyTitle("StarNav Uninstall")]
+internal static class StarNavFiles { public static readonly string[] Installed = { $paths }; }
+#else
+[assembly: AssemblyTitle("StarNav Setup")]
+#endif
 "@)
+$uninstall = Join-Path $runtime 'Uninstall.exe'
+& $csc /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 /utf8output /define:UNINSTALL `
+    /reference:System.Drawing.dll /reference:System.Windows.Forms.dll /reference:System.Core.dll `
+    "/win32icon:$app\ui\starnav.ico" "/out:$uninstall" "$PSScriptRoot\StarNavUninstall.cs" $info
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+Sign-Product $uninstall
+$program += 'Uninstall.exe'
 function Write-Setup([string]$suffix, [string[]]$files) {
     $setup = Join-Path $dist "StarNav-$version-$suffix.exe"
     $payload = Join-Path $work 'StarNav.payload'
@@ -103,3 +116,11 @@ if ($FromVersion) {
 Remove-Item -LiteralPath $info,$cer
 $rsa.Dispose()
 $cert.Dispose()
+
+# dist contains only the current release, including patches targeting that release.
+foreach ($package in Get-ChildItem -LiteralPath $dist -File -Filter 'StarNav-*.exe') {
+    if ($package.Name -match '^StarNav-(\d+\.\d+\.\d+)-(?:Setup|from-\d+\.\d+\.\d+)\.exe$' -and
+        [version]$Matches[1] -lt [version]$version) {
+        Remove-Item -LiteralPath $package.FullName
+    }
+}

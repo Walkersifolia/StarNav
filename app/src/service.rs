@@ -234,7 +234,8 @@ impl Session {
                 if matches!(s.kind.as_str(),"玩家"|"个人"){
                     if let Some(h)=s.p.alt {coords.push_str(&format!("\n基准高度 {h:.0} m"));}
                 }
-                self.emit(json!({"event":"context","name":if s.kind=="玩家"{"我的位置"}else{&s.title},"coords":coords,"icon":s.icon}));
+                let mark=if s.kind=="个人" && self.places.lookup(&s.id).is_some(){s.id.as_str()}else{""};
+                self.emit(json!({"event":"context","mark":mark,"name":if s.kind=="玩家"{"我的位置"}else{&s.title},"coords":coords,"icon":s.icon}));
                 self.places.context=Some(s);
             }
             "share"=>{
@@ -248,6 +249,19 @@ impl Session {
                 let s=self.places.context.as_ref().ok_or("请选择位置")?;
                 let added=self.places.save(s,string(a,"name"),a["icon"].as_u64().unwrap() as u8,string(a,"note"),string(a,"category"))?;
                 self.refresh_marks()?;self.emit(json!({"event":"done","form":"mark"}));self.toast(if added{"已收藏"}else{"这个位置已收藏"});
+            }
+            "rename-mark"=>{
+                let id=string(a,"id");let title=string(a,"name").trim();
+                self.places.edit_mark(id,Some(title))?;
+                for s in [&mut self.flight.active,&mut self.flight.preview].into_iter().flatten(){
+                    if s.id==id {s.title=title.into();}
+                }
+                self.emit(json!({"event":"done","form":"rename"}));
+                self.refresh_marks()?;self.render();self.toast("已改名");
+            }
+            "delete-mark"=>{
+                self.places.edit_mark(string(a,"id"),None)?;
+                self.refresh_marks()?;self.toast("已删除收藏");
             }
             "receive-icon"=>{
                 let i=a["index"].as_u64().unwrap() as usize;

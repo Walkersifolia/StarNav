@@ -78,7 +78,7 @@ impl App {
             vec![[0.,height-48.,234.,48.],[width-138.,0.,138.,64.],[width-121.,height-90.,121.,90.]]
         }else{
             vec![[0.,height-64.,370.,64.],[width-132.,height-60.,132.,60.],
-                [width-74.,height*0.5-60.,74.,120.],[0.,0.,372.,64.],[width-288.,0.,288.,64.]]
+                [width-74.,height*0.5-60.,74.,120.],[0.,0.,372.,64.],[width-460.,0.,460.,64.]]
         };
         if m.active(){used.push([0.,0.,if mini{min_width(width)}else{365.},w.get_cover_height()]);}
         if m.preview(){used.push([0.,w.get_cover_height(),380.,480.]);}
@@ -175,12 +175,17 @@ impl App {
         w.set_scopes(model(rows));
     }
     fn flight(&mut self,w:&Navigation,v:Value){
-        let new_active=self.map.flight["active"]!=v["active"];
+        // Renaming a bookmark should update its label without moving the camera.
+        let changed=|key:&str|{
+            let old=&self.map.flight[key];let next=&v[key];
+            if next["kind"]=="个人" {old["id"]!=next["id"]}else{old!=next}
+        };
+        let new_active=changed("active");
         let f=&v;
         let first_location = self.map.page==map::OVERVIEW && !self.map.browsed && f["new_fix"]==true && f["live"]==true;
         let move_player=first_location || (f["move"]==true && !self.map.mini && !self.map.preview());
         let focus=if new_active && f["active"].is_object(){Some(&f["active"])}
-            else if f["preview"].is_object() && (self.map.flight["preview"]!=f["preview"] || self.frame_after_pick && f["new_fix"]!=true){Some(&f["preview"])}
+            else if f["preview"].is_object() && (changed("preview") || self.frame_after_pick && f["new_fix"]!=true){Some(&f["preview"])}
             else if move_player{Some(&f["player"])}else{None};
         if let Some(b)=focus.and_then(|p|bodies::find(string(p,"body"))){
             if self.view!=b.id || self.map.page!=SURFACE {self.view(w,b.id,SURFACE,false);}
@@ -247,7 +252,7 @@ impl App {
                 }
                 w.set_places(model(rows));
             }
-            "context"=>{w.set_at_name(name(&v));w.set_at_coord(string(&v,"coords").into());w.set_mark_icon(v["icon"].as_i64().unwrap() as i32);self.sheet(w,"context");}
+            "context"=>{w.set_at_name(name(&v));w.set_at_coord(string(&v,"coords").into());w.set_mark_id(string(&v,"mark").into());w.set_mark_icon(v["icon"].as_i64().unwrap() as i32);self.sheet(w,"context");}
             "inbox"=>{
                 w.set_inbox(model(items(&v,"items").iter().map(|m|Item{name:name(m),detail:string(m,"detail").into(),selected:m["saved"]==true,
                     tag:GLYPHS[m["icon"].as_u64().unwrap() as usize-1].into(),id:m["icon"].to_string().into(),..Default::default()}).collect()));

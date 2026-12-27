@@ -13,6 +13,21 @@ component PlaceName inherits Copy {
     font-weight: 600;
 }
 
+component GuideStep inherits HorizontalLayout {
+    in property <string> number;
+    in property <string> title;
+    in property <string> detail;
+    spacing:10px;
+    Rectangle {
+        width:27px; height:27px; border-radius:14px; background:Palette.selected;
+        Copy { text:root.number; color:Palette.accent; font-weight:700; horizontal-alignment:center; }
+    }
+    VerticalLayout { spacing:4px;
+        Copy { text:root.title; font-weight:600; }
+        Fine { text:root.detail; wrap:char-wrap; }
+    }
+}
+
 export component Navigation inherits Window {
     title: "星纬导航 · StarNav";
     icon: @image-url("sky/starnav.svg");
@@ -96,6 +111,7 @@ export component Navigation inherits Window {
     in property <float> at-y;
     in-out property <string> sheet;
     in-out property <string> query;
+    in-out property <string> mark-id;
     in-out property <string> mark-name;
     in-out property <string> mark-category;
     in-out property <string> mark-note;
@@ -109,7 +125,7 @@ export component Navigation inherits Window {
     private property <bool> searching: sheet == "search" && (scope != "search" || query != "");
     private property <bool> locating: sheet == "locate";
     private property <bool> plans: !mini && preview != "" && !searching && sheet != "atlas";
-    private property <bool> modal: sheet == "save" || sheet == "replace" || sheet == "enable" || sheet == "details" || sheet == "update" || sheet == "licenses";
+    private property <bool> modal: sheet == "save" || sheet == "rename" || sheet == "rename-list" || sheet == "replace" || sheet == "enable" || sheet == "details" || sheet == "update" || sheet == "licenses";
     private property <length> gutter: mini ? 8px : 16px;
     private property <length> top-y: mini ? 24px : 64px;
     private property <length> panel-w: 348px;
@@ -176,11 +192,27 @@ export component Navigation inherits Window {
     if !mini: Card {
         x: parent.width - self.width - root.gutter; y: root.gutter; height: 40px;
         width: tools.preferred-width;
-        tools := HorizontalLayout { padding: 3px; spacing: 2px;
-            if scene.ready: Action { width: 52px; label: "图层"; active: root.sheet == "layers"; flat:true; clicked => {root.action("layers");} }
-            Action { width: 52px; label: "收藏"; active: root.scope == "marks" && root.sheet == "search"; flat:true; clicked => {root.action("marks");} }
-            Action { width: 52px; label: "更多"; flat:true; active: root.sheet == "more"; clicked => {root.action("more");} }
-            if root.driving || root.preview != "": Action { width: 96px; label: "置顶小地图"; primary: root.driving; tint: Palette.accent; clicked => {root.action("mini");} }
+        tools := HorizontalLayout { padding: 3px; spacing: 1px;
+            if scene.ready: Action { width: 50px; label: "图层"; active: root.sheet == "layers"; flat:true; clicked => {root.action("layers");} }
+            Action { width: 50px; label: "收藏"; active: root.scope == "marks" && root.sheet == "search"; flat:true; clicked => {root.action("marks");} }
+            Divider {}
+            Action { width: 50px; label:"定位"; flat:true; tint:root.ocr || root.received ? Palette.accent : Palette.text;
+                active:root.sheet == "position" || root.locating; clicked => {root.action("position");} }
+            Action { width: 50px; label:"窗口"; flat:true; active:root.sheet == "window"; clicked => {root.action("window");} }
+            Divider {}
+            Action { width: 50px; label:"指南"; flat:true; active:root.sheet == "guide"; clicked => {root.action("guide");} }
+            Action { width: 50px; label:"关于"; flat:true; active:root.sheet == "about"; clicked => {root.action("about");} }
+            if root.driving || root.preview != "": Action { width: 96px; label: "置顶小地图"; primary: true; clicked => {root.action("mini");} }
+        }
+    }
+    if !mini && root.page == 0 && root.depth == 0 && !root.driving && root.sheet == "" && root.preview == "": Card {
+        width:486px; height:66px; x:(parent.width - self.width)/2; y:parent.height - self.height - 24px;
+        HorizontalLayout { padding-left:18px; padding-right:14px; spacing:16px; alignment:center;
+            VerticalLayout { alignment:center; spacing:4px;
+                Copy { text:"第一次飞？选一颗星球，或者直接搜地名。"; font-weight:600; }
+                Fine { text:"左键选目的地，右键收藏。想看自己在哪，点「定位」。"; }
+            }
+            Action { label:"开始指南"; active:true; clicked => {root.action("guide");} }
         }
     }
     if mini: Rectangle {
@@ -329,7 +361,7 @@ export component Navigation inherits Window {
     if root.searching: Card {
         x: root.gutter; y: root.sidebar-y; width: root.panel-w;
         height: min(root.height - self.y - 64px, 48px + (root.scope == "sites" ? 32px : 0px)
-            + min(380px, root.places.length * 112px));
+            + (root.scope == "marks" && root.places.length == 0 ? 64px : min(380px, root.places.length * 112px)));
         VerticalLayout { padding: 8px; spacing: 4px;
             Head { padding-left: 4px;
                 label: root.places.length == 0 ? (root.scope == "marks" && root.query == "" ? "还没有收藏" : "未找到地点") :
@@ -340,19 +372,33 @@ export component Navigation inherits Window {
                 Action { label:root.kind == "" ? "全部类型" : root.kind; compact:true; clicked => {root.action("kind");} }
                 Action { label:root.access == "" ? "全部量子状态" : root.access; compact:true; clicked => {root.action("access");} }
             }
+            if root.scope == "marks" && root.places.length == 0: Fine {
+                text:root.query == "" ? "在地图上右键选「收藏此处」。右键自己的位置，还能一起记下高度。" : "换个名称、分类或备注试试。";
+                wrap:char-wrap;
+            }
             if root.places.length > 0: ListView {
                 for place in root.places: Rectangle {
                     width: parent.visible-width;
                     height: max(52px, info.preferred-height + 12px); border-radius: 4px;
                     background: sel.pressed ? Palette.pressed : sel.has-hover ? Palette.hover : transparent;
-                    accessible-role: button; accessible-label: place.name + " " + place.detail;
-                    accessible-action-default => { root.action("pick:" + place.id); }
                     Copy { width:26px; height:parent.height; text:place.tag; color:place.tint; horizontal-alignment:center; }
-                    info := VerticalLayout { x: 28px; width: parent.width - 42px; y: 6px; height: self.preferred-height; spacing: 2px;
+                    info := VerticalLayout { x: 28px; width: sel.width - 38px; y: 6px; height: self.preferred-height; spacing: 2px;
                         PlaceName { text:place.name; }
                         Fine { text:place.detail; wrap:char-wrap; }
                     }
-                    sel := TouchArea { mouse-cursor:pointer; clicked => { root.action("pick:" + place.id); } }
+                    sel := TouchArea {
+                        x:0px; width: parent.width - (root.scope == "marks" ? 92px : 0px);
+                        accessible-role: button; accessible-label: place.name + " " + place.detail;
+                        accessible-action-default => { root.action("pick:" + place.id); }
+                        mouse-cursor:pointer; clicked => { root.action("pick:" + place.id); }
+                    }
+                    if root.scope == "marks": HorizontalLayout {
+                        x:sel.width; y:(parent.height - 28px)/2; width:92px; height:28px; spacing:2px;
+                        Action { label:"改名"; hint:"改名 " + place.name; compact:true; flat:true; tint:Palette.accent;
+                            clicked => {root.mark-id = place.id; root.mark-name = place.name; root.action("rename-list");} }
+                        Action { label:"删除"; hint:"删除收藏 " + place.name; compact:true; flat:true; tint:#ff9985;
+                            clicked => {root.action("delete-mark:" + place.id);} }
+                    }
                 }
             }
         }
@@ -410,25 +456,67 @@ export component Navigation inherits Window {
             } }
         }
     }
-    if root.sheet == "more": Card {
+    if root.sheet == "position" || root.sheet == "window" || root.sheet == "more": Card {
         x: parent.width - self.width - root.gutter; y: root.mini ? 60px : root.top-y;
-        width: root.mini ? root.mini-side : 268px;
+        width: root.mini ? root.mini-side : 302px;
         height: options.preferred-height;
         options := VerticalLayout { width: parent.width; height:self.preferred-height; padding: root.mini ? 3px : 8px;
-            Head { padding-left:root.mini ? 5px : 8px; label:"更多"; close => {root.action("close");} }
-            MenuRow { compact:root.mini; label:root.ocr ? "停止定位" : "连续定位"; clicked => {root.action(root.ocr ? "stop" : "enable");} }
-            MenuRow { compact:root.mini; label:"定位范围"; state-text:root.received ? "待确认" : root.mini ? "" : root.scope-name;
+            Head { padding-left:root.mini ? 5px : 8px; label:root.mini ? "更多" : root.sheet == "position" ? "定位" : "窗口"; close => {root.action("close");} }
+            if root.sheet == "position": VerticalLayout { padding:9px; spacing:7px;
+                Fine { text:root.ocr ? "回到游戏后，保持右上角坐标可见。" : "在游戏控制台输入 r_DisplayInfo 1，让右上角显示坐标。"; wrap:char-wrap; }
+                Action { label:root.ocr ? "停止连续定位" : "开启连续定位"; primary:!root.ocr; clicked => {root.action(root.ocr ? "stop" : "ocr");} }
+                Fine { text:"只定位一次？在游戏聊天框发 /showlocation"; wrap:char-wrap; }
+            }
+            if root.mini: MenuRow { compact:true; label:root.ocr ? "停止定位" : "连续定位"; clicked => {root.action(root.ocr ? "stop" : "enable");} }
+            if root.sheet != "window": MenuRow { compact:root.mini; label:"定位范围"; state-text:root.received ? "待确认" : root.mini ? "" : root.scope-name;
                 tint:root.received ? Palette.accent : Palette.text; clicked => {root.action("locate");} }
-            if !root.mini: MenuRow { label:"位置与时间"; clicked => {root.action("details");} }
-            if !root.mini: MenuRow { label:"接收定位和航标"; toggle:true; checked:root.listening; clicked => {root.action("listen");} }
-            Rectangle { height:1px; background:Palette.border; }
-            MenuRow { compact:root.mini; label:"窗口置顶"; toggle:true; checked:root.pinned; clicked => {root.action("pin");} }
-            MenuRow { compact:root.mini; label:"不透明度"; state-text:root.alpha + "%"; clicked => {root.action("alpha");} }
-            Rectangle { height:1px; background:Palette.border; }
-            if !root.mini: MenuRow { label:"检查更新"; state-text:"v" + root.version; clicked => {root.action("update");} }
-            if !root.mini: MenuRow { label:"启动时检查更新"; toggle:true; checked:root.auto-update; clicked => {root.action("auto-update");} }
-            if !root.mini: MenuRow { label:"开源许可"; clicked => {root.action("licenses");} }
+            if root.sheet == "position": MenuRow { label:"位置与时间"; state-text:"详情与补录"; clicked => {root.action("details");} }
+            if root.sheet == "position": MenuRow { label:"接收定位和航标"; toggle:true; checked:root.listening; clicked => {root.action("listen");} }
+            if root.mini: Rectangle { height:1px; background:Palette.border; }
+            if root.sheet != "position": MenuRow { compact:root.mini; label:"窗口置顶"; toggle:true; checked:root.pinned; clicked => {root.action("pin");} }
+            if root.sheet != "position": MenuRow { compact:root.mini; label:"不透明度"; state-text:root.alpha + "%"; clicked => {root.action("alpha");} }
+            if root.sheet == "window": Fine { text:"选好目的地后，点「置顶小地图」边飞边看。大窗和小窗可以分别调节。"; wrap:char-wrap; }
+            if root.mini: Rectangle { height:1px; background:Palette.border; }
             if root.mini: MenuRow { height:26px; compact:true; label:"退出导航软件"; clicked => {root.action("exit");} }
+        }
+    }
+    if root.sheet == "about": Card {
+        x:parent.width - self.width - root.gutter; y:root.top-y; width:326px;
+        height:about.preferred-height; background:Palette.surface;
+        about := VerticalLayout { width:parent.width; height:self.preferred-height; padding:14px; spacing:8px;
+            Head { label:"关于星纬"; close => {root.action("close");} }
+            HorizontalLayout { spacing:12px; padding-top:4px; padding-bottom:8px;
+                Image { source:@image-url("sky/starnav.svg"); width:52px; height:52px; image-fit:contain; }
+                VerticalLayout { spacing:3px;
+                    Copy { text:"星纬导航 · StarNav"; font-size:18px; font-weight:700; }
+                    Fine { text:"v" + root.version + "   /   WalkerTian"; color:Palette.accent; }
+                }
+            }
+            Action { label:"检查更新"; primary:true; clicked => {root.action("update");} }
+            MenuRow { label:"启动时检查更新"; toggle:true; checked:root.auto-update; clicked => {root.action("auto-update");} }
+            Rectangle { height:1px; background:Palette.border; }
+            MenuRow { label:"开源许可"; state-text:"MIT 与第三方组件"; clicked => {root.action("licenses");} }
+            Fine { text:"《星际公民》非官方社区工具"; horizontal-alignment:center; }
+        }
+    }
+    if root.sheet == "guide": Card {
+        x:parent.width - self.width - root.gutter; y:root.top-y; width:370px;
+        height:min(root.height - root.top-y - 20px, guide.preferred-height + 32px); background:Palette.surface;
+        ScrollView { x:16px; y:16px; width:parent.width - 32px; height:parent.height - 32px;
+            viewport-width:self.visible-width; viewport-height:guide.preferred-height;
+            guide := VerticalLayout { width:parent.width - 6px; height:self.preferred-height; spacing:15px;
+                Head { label:"第一次地表导航"; close => {root.action("close");} }
+                GuideStep { number:"1"; title:"告诉星纬你在哪"; detail:"在游戏聊天框发 /showlocation 定位一次。想边飞边刷新，点「定位」开启连续定位。"; }
+                GuideStep { number:"2"; title:"找到想去的地方"; detail:"搜中英文地名，或在地图上点一块空地。按住 Shift 再单击，就能选到图标下的地面。"; }
+                GuideStep { number:"3"; title:"选起点，看实线"; detail:"点路线切换起点。先在游戏里量子到附近设施，抵达后刷新定位。离得近就从当前位置飞。"; }
+                GuideStep { number:"4"; title:"打开置顶小地图"; detail:"按方位和距离飞向目标。拖顶部短柄移动小窗，拖地图后点「跟随」回到自己的位置。"; }
+                Rectangle { height:1px; background:Palette.border; }
+                Fine { text:"想记住这里？右键收藏或分享位置。在「收藏」里可以改名、删除。"; wrap:char-wrap; }
+                HorizontalLayout { spacing:8px;
+                    Action { label:"选星球"; clicked => {root.action("atlas");} }
+                    Action { label:"打开定位"; primary:true; clicked => {root.action("position");} }
+                }
+            }
         }
     }
     if root.sheet == "context": Card {
@@ -439,11 +527,14 @@ export component Navigation inherits Window {
             PlaceName { text:root.at-name; font-weight:700; }
             Fine { text:root.at-coord; }
             Rectangle { height:1px; background:Palette.border; }
-            MenuRow { label:"收藏此处"; tint:Palette.accent; clicked => {root.action("save");} }
+            if root.mark-id == "": MenuRow { label:"收藏此处"; tint:Palette.accent; clicked => {root.action("save");} }
+            if root.mark-id != "": MenuRow { label:"改名"; tint:Palette.accent;
+                clicked => {root.mark-name = root.at-name; root.action("rename");} }
             MenuRow { label:"分享位置"; clicked => {root.action("share");} }
+            if root.mark-id != "": MenuRow { label:"删除收藏"; tint:#ff9985; clicked => {root.action("delete-mark:" + root.mark-id);} }
         }
     }
-    if !root.mini && root.inbox.length > 0 && root.sheet != "layers" && root.sheet != "more" && root.sheet != "context" && !root.locating && !root.modal: Card {
+    if !root.mini && root.inbox.length > 0 && (root.sheet == "" || root.sheet == "search" || root.sheet == "atlas"): Card {
         width: root.panel-w; height: min(400px, 48px + marks.preferred-height + (root.inbox.length > 1 ? 38px : 0px)); y:root.top-y;
         x:parent.width - self.width - root.gutter;
         VerticalLayout { padding: 8px; spacing: 4px;
@@ -497,8 +588,12 @@ export component Navigation inherits Window {
             ScrollView { x:14px; y:14px; width:parent.width - 28px; height:parent.height - 28px;
                 viewport-width:self.visible-width; viewport-height:form.preferred-height;
                 form := VerticalLayout { width:parent.width - 8px; height:self.preferred-height; spacing:10px;
-                    Head { label:root.sheet == "save" ? "添加标点" : root.sheet == "replace" ? "更改目的地？" : root.sheet == "enable" ? "连续定位" : root.sheet == "details" ? "位置与时间" : "发现新版本";
+                    Head { label:root.sheet == "save" ? "添加标点" : root.sheet == "rename" || root.sheet == "rename-list" ? "修改收藏名称" : root.sheet == "replace" ? "更改目的地？" : root.sheet == "enable" ? "连续定位" : root.sheet == "details" ? "位置与时间" : "发现新版本";
                         close => {root.action("close");} }
+                    if root.sheet == "rename" || root.sheet == "rename-list": VerticalLayout { spacing:10px;
+                        Entry { placeholder:"收藏名称"; value <=> root.mark-name; init => {self.select-field();} accepted => {root.action("rename-mark");} }
+                        Action { label:"保存"; primary:true; clicked => {root.action("rename-mark");} }
+                    }
                     if root.sheet == "save": VerticalLayout { spacing:8px;
                         Entry { placeholder:"地点名称"; value <=> root.mark-name; }
                         HorizontalLayout { spacing:5px;
