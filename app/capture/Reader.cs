@@ -16,7 +16,9 @@ public static partial class PanelReader {
         public int[] Columns;
         public int Width { get {return Right - Left + 1;} }
     }
+    const int WhiteChroma=48;
     static int Dark(byte[] p, int k) { return Math.Min(p[k], Math.Min(p[k+1],p[k+2])); }
+    static int Chroma(byte[] p,int k,int low) { return Math.Max(p[k],Math.Max(p[k+1],p[k+2]))-low; }
 
     static List<Band> Rows(Bitmap panel,out bool black) {
         int w=panel.Width,h=panel.Height;
@@ -36,7 +38,7 @@ public static partial class PanelReader {
         for(int y=2;y<h-2;y++) for(int x=2;x<w-2;x++) {
             int k=y*stride+x*4;
             int v=Dark(pixels,k);
-            if(v<125 || Math.Max(pixels[k+2],Math.Max(pixels[k],pixels[k+1]))-v>48) continue;
+            if(v<125 || Chroma(pixels,k,v)>WhiteChroma) continue;
             int floor=Math.Min(Math.Min(Dark(pixels,k-8),Dark(pixels,k+8)),
                                Math.Min(Dark(pixels,k-2*stride),Dark(pixels,k+2*stride)));
             if(v-floor<72) continue;
@@ -110,12 +112,20 @@ public static partial class PanelReader {
             for(int y=0;y<rect.Height;y++)
                 Marshal.Copy(IntPtr.Add(bits.Scan0,y*bits.Stride),raw,y*pitch,pitch);
         } finally {panel.UnlockBits(bits);}
+        // Tone down coloured HUD text before the resize mixes it into the
+        // digits. Use the row detector's colour scale without binarising edges.
+        for(int k=0;k<raw.Length;k+=4) {
+            int white=Dark(raw,k);
+            int tint=Chroma(raw,k,white);
+            raw[k]=raw[k+1]=raw[k+2]=(byte)(white*WhiteChroma/(WhiteChroma+tint));
+        }
         return raw;
     }
 
-    const string Axis=@"([+-]?[0-9]{1,13}\.[0-9]{1,4})\s*(km|m)";
-    const string Sep=@"(?:\s+|(?=[+-]))";
-    const string Triple=Axis+Sep+Axis+Sep+Axis+@"\s*$";
+    // The unit ends each axis even when OCR omits the following space.
+    // Match the digits on each side of the decimal mark separately.
+    const string Axis=@"([+-]?[0-9]{1,13})[.,]([0-9]{1,4})\s*(km|m)";
+    const string Triple=Axis+@"\s*"+Axis+@"\s*"+Axis+@"\s*$";
     static readonly Regex Solar=new Regex(@"^\s*Zone\s*:\s*SolarSystem\s*_?\s*([0-9]{1,20})\s*Pos\s*:\s*"+Triple);
     static readonly Regex Root=new Regex(@"^\s*Zone\s*:\s*Root\s*Pos\s*:\s*"+Triple);
     // Match the entire reference name, never a system substring in a jump link.
@@ -130,11 +140,12 @@ public static partial class PanelReader {
         int chars=0;
         string[] xyz=new string[3];
         for(int i=0;i<3;i++) {
-            int k=2+2*i;
-            string n=s.Groups[k].Value,u=s.Groups[k+1].Value;
-            int decimals=n.Length-n.IndexOf('.')-1;
+            int k=2+3*i; // SolarSystem also captures the instance number.
+            string whole=s.Groups[k].Value,fraction=s.Groups[k+1].Value,u=s.Groups[k+2].Value;
+            int decimals=fraction.Length;
             if(u=="km" ? (decimals!=3 && decimals!=4) : (decimals!=1 && decimals!=2))return "PRECISION";
-            if(n!=r.Groups[k-1].Value || u!=r.Groups[k].Value)return "CONFLICT";
+            if(whole!=r.Groups[k-1].Value || fraction!=r.Groups[k].Value || u!=r.Groups[k+1].Value)return "CONFLICT";
+            string n=whole+"."+fraction;
             chars+=n.Length+u.Length;
             decimal m=decimal.Parse(n,CultureInfo.InvariantCulture)*(u=="km" ? 1000 : 1);
             xyz[i]=m.ToString(CultureInfo.InvariantCulture);
