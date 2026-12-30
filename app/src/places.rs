@@ -2,17 +2,14 @@
 use crate::navigation::{Site,Point};
 use crate::map::{string,items};
 use crate::bodies::{self, BODIES, NAMES, STARMAP, SURFACES};
+use crate::search::{Keys, Query, REGIONS};
 use serde_json::{Value,json};
 use std::{collections::{BTreeMap,HashMap},ffi::{c_char,c_void,CStr,CString},os::windows::ffi::OsStrExt,path::{Path,PathBuf},fs};
 
-pub struct Entry {pub site:Site, keys:Vec<String>, detail:String}
+pub struct Entry {pub site:Site, keys:Keys, detail:String}
 pub struct Places {
     pub sites:Vec<Site>, index:Vec<Entry>, marks:Vec<Entry>, file:PathBuf,
     pub pending:Vec<(String,Site)>,pub context:Option<Site>,
-}
-fn norm(s:&str)->String {
-    s.chars().map(|c|if ('！'..='～').contains(&c){char::from_u32(c as u32-0xfee0).unwrap()}else{c})
-        .filter(|c| !c.is_whitespace() && !"-‐‑–—_’‘'`./#".contains(*c)).flat_map(char::to_lowercase).collect()
 }
 fn text(p:*const c_char)->String {unsafe{CStr::from_ptr(p)}.to_string_lossy().into_owned()}
 fn cs(v:&str)->CString{CString::new(v).unwrap()}
@@ -51,7 +48,9 @@ extern "C" fn record(ctx:*mut c_void,id:*const c_char,name:*const c_char,icon:i3
         (true,true)=>s.p.coords(), (true,false)=>note.clone(),
         (false,true)=>cat.clone(), (false,false)=>format!("{cat} · {note}"),
     };
-    marks.push(Entry{keys:vec![norm(&s.title),norm(&cat),norm(&note)],site:s,detail:format!("{} · {detail}",map.body.path())});
+    let mut keys=Keys::default();
+    keys.name(&s.title);keys.alias(&cat);keys.alias(&note);
+    marks.push(Entry{keys,site:s,detail:format!("{} · {detail}",map.body.path())});
 }
 impl Places {
     pub fn open(root:PathBuf)->Result<Self,String>{
@@ -77,16 +76,18 @@ impl Places {
                 let xyz=std::array::from_fn(|i|r["xyz_m"][i].as_f64().unwrap());
                 let mut site=Site::new(id,&title,kind,Point::local(map,xyz));
                 site.qt=r["qt"].as_bool();
-                let mut keys:Vec<_>=[en,zh,code,id,&title].into_iter().map(norm).collect();
+                let mut keys=Keys::default();
+                keys.name(en);keys.name(zh);keys.name(code);keys.tag(id);
+                keys.features(&title,kind,site.access());
                 if let Some(n)=entry["number"].as_u64().or_else(||meta["number"].as_u64()).filter(|v|*v>0){
-                    keys.extend([n.to_string(),format!("{n:02}"),format!("hub{n:02}")]);
+                    keys.name(&n.to_string());keys.name(&format!("{n:02}"));keys.name(&format!("hub{n:02}"));
                 }
-                for seg in items(entry,"segments"){keys.extend([norm(string(seg,"en")),norm(string(seg,"zh"))]);}
+                for seg in items(entry,"segments"){keys.alias(string(seg,"en"));keys.alias(string(seg,"zh"));}
                 for src in [entry,r,meta]{
-                    for alias in items(src,"aliases"){keys.push(norm(alias.as_str().unwrap()));}
+                    for alias in items(src,"aliases"){keys.alias(alias.as_str().unwrap());}
                 }
-                keys.extend([norm(string(r,"guid")),norm(string(r,"en")),norm(string(meta,"zh")),
-                    norm(string(meta,"template")),norm(string(meta,"sector_zh")),norm(kind)]);
+                keys.tag(string(r,"guid"));keys.alias(string(r,"en"));keys.alias(string(meta,"zh"));
+                keys.alias(string(meta,"template"));keys.alias(string(meta,"sector_zh"));
                 let detail=format!("{path} › {kind} · {} · #{code}",site.access());
                 index.push(Entry{site,keys,detail});
             };
@@ -107,42 +108,50 @@ impl Places {
     }
     pub fn lookup(&self,id:&str)->Option<Site>{self.marks.iter().chain(&self.index).find(|e|e.site.id==id).map(|e|e.site.clone())}
     pub fn search(&self,a:&Value)->Value {
-        let q=norm(string(a,"q"));let kind=string(a,"kind");let access=string(a,"access");let scope=string(a,"scope");
+        let q=Query::new(string(a,"q"));let kind=string(a,"kind");let access=string(a,"access");let scope=string(a,"scope");
         let mut hits=vec![];let current=string(a,"body");
-        if scope=="search" {
-            for b in BODIES{
-                let label=b.label();
-                let keys:Vec<_>=label.split(" / ").chain(b.title.split(" / ")).chain(b.alias.split('|')).chain([b.id]).map(norm).collect();
-                if !q.is_empty() && keys.iter().any(|s|s.contains(&q)) {
-                    hits.push(((if keys.contains(&q){0}else{2},false),json!({"id":b.id,"name":label,"detail":format!("{} · {}",b.path(),b.info())})));
+        let mut add=|rank:crate::search::Match,other:bool,mut row:Value|{
+            row["matches"]=rank.highlights.into();
+            hits.push(((rank.approximate,!rank.complete,rank.cost,other),row));
+        };
+        if scope=="search" && !q.empty() {
+            for (b,keys) in REGIONS.iter(){
+                if let Some(rank)=q.rank(keys,b,false){
+                    add(rank,false,json!({"id":b.id,"name":b.label(),"detail":format!("{} · {}",b.path(),b.info())}));
                 }
             }
         }
-        if scope!="search" || !q.is_empty(){
+        if scope!="search" || !q.empty(){
             for e in self.marks.iter().filter(|_|scope!="sites").chain(self.index.iter().filter(|_|scope!="marks")){
                 let s=&e.site;
                 if scope=="sites" && ((!kind.is_empty() && kind!=s.kind) || (!access.is_empty() && access!=s.access())){continue;}
-                let rank=if q.is_empty(){0}else if let Some(n)=e.keys.iter().position(|v|v==&q){if n<5 {0}else{1}}
-                    else if e.keys.iter().any(|v|v.starts_with(&q)){2}else if e.keys.iter().any(|v|v.contains(&q)){3}else{continue};
-                hits.push(((rank,s.p.map.body.id!=current),json!({"id":s.id,"body":s.p.map.body.id,"kind":s.kind,"qt":s.qt,"icon":s.icon,"name":s.title,"detail":e.detail})));
+                let Some(rank)=q.rank(&e.keys,s.p.map.body,scope!="search") else{continue};
+                add(rank,s.p.map.body.id!=current,json!({"id":s.id,"body":s.p.map.body.id,"kind":s.kind,"qt":s.qt,"icon":s.icon,"name":s.title,"detail":e.detail}));
             }
-            if scope!="marks" && !q.is_empty() && kind.is_empty() && access.is_empty(){
+            if scope!="marks" && !q.empty() && kind.is_empty() && access.is_empty(){
                 for b in BODIES {
                     for row in items(&STARMAP["bodies"][b.id],"records"){
                         let en=string(row,"en");let id=string(row,"id");
                         let zh=NAMES["names"][id].as_str().unwrap_or("");
+                        let mut keys=Keys::default();
+                        keys.name(en);keys.name(zh);keys.name(string(row,"entity_id"));keys.alias(string(row,"kind"));
+                        for alias in items(row,"aliases"){keys.alias(alias.as_str().unwrap());}
+                        let Some(rank)=q.rank(&keys,b,scope=="sites") else{continue};
                         let name=if zh.is_empty() || zh==en {en.to_owned()}else{format!("{zh} / {en}")};
-                        let rank=if norm(en)==q || norm(zh)==q || norm(string(row,"entity_id"))==q {0}
-                            else if norm(&name).contains(&q) || items(row,"aliases").iter().any(|v|norm(v.as_str().unwrap()).contains(&q)){3}
-                            else{continue};
-                        hits.push(((rank,b.id!=current),json!({"id":format!("info:{}",b.id),"name":name,"kind":"资料",
-                            "detail":format!("{} › {} · 仅可查",b.path(),string(row,"kind"))})));
+                        add(rank,b.id!=current,json!({"id":format!("info:{}",b.id),"name":name,"kind":"资料",
+                            "detail":format!("{} › {} · 仅可查",b.path(),string(row,"kind"))}));
                     }
                 }
             }
         }
         hits.sort_by_key(|h|h.0);
-        json!({"event":"found","items":hits.into_iter().map(|h|h.1).collect::<Vec<_>>()})
+        let direct=hits.partition_point(|((approx,..),_)|*approx==0);
+        let exact=hits.first().is_some_and(|((_,partial,..),_)|!*partial);
+        let suggestion=hits.first().filter(|_|direct==0).map(|(_,r)|string(r,"matches"))
+            .filter(|key|!key.contains(' ') && hits.iter().all(|(_,r)|string(r,"matches")==*key))
+            .map(str::to_ascii_uppercase);
+        json!({"event":"found","direct":direct,"suggestion":suggestion,"fold":exact || direct>=4,
+            "items":hits.into_iter().map(|h|h.1).collect::<Vec<_>>()})
     }
     pub fn update_options(&self)->Result<Value,String>{
         let mut data=std::ptr::null();

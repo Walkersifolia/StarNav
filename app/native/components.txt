@@ -5,6 +5,9 @@ StarNav 自有代码采用 MIT 许可证，全文见下方。第三方组件及�
 Made with Slint 1.13.1 — https://slint.dev
 https://github.com/slint-ui/slint/tree/v1.13.1
 
+rust-pinyin 0.10.0 — Copyright (c) 2016 mozillazg. MIT license (full text below).
+https://github.com/mozillazg/rust-pinyin
+
 PP-OCRv6 Medium recognition ONNX and dictionary — PaddlePaddle, Apache-2.0
 https://huggingface.co/PaddlePaddle/PP-OCRv6_medium_rec_onnx/tree/50c7eacafc52fa7bcf4194e8cd08e46f8558504b
 https://www.apache.org/licenses/LICENSE-2.0

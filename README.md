@@ -1,12 +1,12 @@
 <h1 align="center">星纬导航 · StarNav</h1>
-<p align="center">《星际公民》地表导航　·　Windows 64 位　·　v0.1.5</p>
+<p align="center">《星际公民》地表导航　·　Windows 64 位　·　v0.1.6</p>
 <p align="center"><a href="#定位">定位</a>　·　<a href="#飞到目的地">飞到目的地</a>　·　<a href="#收藏和分享">收藏和分享</a>　·　<a href="#更新星纬">更新星纬</a>　·　<a href="#卸载和重装">卸载和重装</a>　·　<a href="#to-do">To Do</a></p>
 
 想去的地方没有量子点？在地图上点一下，星纬会帮你找附近能跳的设施。跳过去，打开置顶小地图，照着方位和距离飞完最后一段。
 
 ![星纬导航实机画面：从左到右是斯坦顿、派罗、尼克斯。左上角可以直接搜索星球或地点。](docs/guide/systems.jpg)
 
-**第一次用**　[下载安装包](https://github.com/Walkersifolia/StarNav/releases/download/v0.1.5/StarNav-0.1.5-Setup.exe)，双击运行，选好安装位置，装完点「启动星纬导航」。已有完整文件夹的话，直接双击 [StarNav.exe](StarNav/StarNav.exe)。
+**第一次用**　[下载安装包](https://github.com/Walkersifolia/StarNav/releases/download/v0.1.6/StarNav-0.1.6-Setup.exe)，双击运行，选好安装位置，装完点「启动星纬导航」。已有完整文件夹的话，直接双击 [StarNav.exe](StarNav/StarNav.exe)。
 
 点「看指南」：定位、选目的地、跟着小地图飞。
 
@@ -21,6 +21,8 @@
 **在 Pyro V 附近？** 如果星纬只收到坐标，没认出星球，打开「定位 → 定位范围」，直接选 **Pyro V**。去它的卫星时，把范围切回「派罗」。
 
 ## 飞到目的地
+
+**只记得一部分地名？** 试试 `微科 舒宾 8` 或 `8 Shubin 微科`。也可以打拼音，比如用 `aolisen` 或 `als` 搜奥里森。字母记反了，看看「你可能在找」，点结果就能预览路线。只有一条直接匹配时，按回车就能选中它。
 
 1. **选个地方。** 在左上角搜中文名或英文名，比如 `Orison`。想去一片空地，就从首页点进星系，选好星球，在地图上点一下。地标挡住了？按住 <kbd>Shift</kbd> 再点左键，就能选中图标下面的地面。
 2. **挑个起点。** 点路线卡片切换方案。实线是你选的路线，虚线是备选。能量子到附近设施，就先在游戏里跳过去；已经离得很近，直接选「当前位置」。选了 OM（轨道标记），就先在游戏里找到对应的 OM。

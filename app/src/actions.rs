@@ -133,7 +133,7 @@ impl App {
                 let list=["可量子".into(),"不可量子 · 手飞".into(),"量子待核 · 手飞".into()];
                 w.set_access(cycle(&list,w.get_access().as_str()).into());self.search(w);
             }
-            "enter"=>{let rows=w.get_places();if rows.row_count()==1{self.action(w,&format!("pick:{}",rows.row_data(0).unwrap().id));}}
+            "enter"=>{if w.get_direct_count()==1{self.action(w,&format!("pick:{}",w.get_places().row_data(0).unwrap().id));}}
             "pick" if bodies::find(arg).is_some()=>self.browse(w,arg,true,false),
             "pick" if arg.starts_with("info:")=>self.notify(w,"仅供检索，没有可用的地表落点",2800),
             "pick"=>self.select(w,json!({"op":"inspect","id":arg}),true),

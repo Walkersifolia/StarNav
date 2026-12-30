@@ -5,6 +5,9 @@ export { Orb } from "atlas.slint";
 import { PanCanvas } from "pan.slint";
 
 export struct Item { id: string, name: string, detail: string, tag: string, selected: bool, tint: color }
+export struct SearchPlace { id: string, name: string, detail: string, tag: string, tint: color, matched: string }
+export struct NameRun { text: string, hit: bool }
+export struct NameLine { runs: [NameRun] }
 
 component PlaceName inherits Copy {
     min-width: 0px;
@@ -82,7 +85,15 @@ export component Navigation inherits Window {
     in property <bool> with-om: true;
     in property <string> missing;
     in property <[Item]> routes;
-    in property <[Item]> places;
+    in property <[SearchPlace]> places;
+    in property <int> direct-count;
+    in property <string> suggestion;
+    in property <bool> fold-near;
+    in-out property <bool> expand-near;
+    private property <int> near-count: places.length - direct-count;
+    private property <int> near-preview: fold-near ? 0 : min(4, near-count);
+    private property <int> shown-count: direct-count + (expand-near ? near-count : near-preview);
+    pure callback name-lines(string, string, float) -> [NameLine];
     in property <[Item]> layers;
     in property <[Item]> inbox;
     in property <bool> ocr;
@@ -359,45 +370,72 @@ export component Navigation inherits Window {
     if root.searching: Card {
         x: root.gutter; y: root.sidebar-y; width: root.panel-w;
         height: min(root.height - self.y - 64px, 48px + (root.scope == "sites" ? 32px : 0px)
-            + (root.scope == "marks" && root.places.length == 0 ? 64px : min(380px, root.places.length * 112px)));
+            + (root.near-preview < root.near-count ? 34px : 0px)
+            + (root.places.length == 0 ? 48px : min(380px, root.shown-count * 112px + (root.shown-count > root.direct-count ? 32px : 0px))));
         VerticalLayout { padding: 8px; spacing: 4px;
             Head { padding-left: 4px;
                 label: root.places.length == 0 ? (root.scope == "marks" && root.query == "" ? "还没有收藏" : "未找到地点") :
-                    (root.scope == "marks" ? "收藏" : root.scope == "sites" ? "地点" : "搜索结果") + "  " + root.places.length;
+                    root.direct-count == 0 ? (root.suggestion == "" ? "未找到直接匹配" : "你是否在找「" + root.suggestion + "」？") :
+                    (root.scope == "marks" ? "收藏" : root.scope == "sites" ? "地点" : "搜索结果") + "  " + root.direct-count;
                 close => {root.action("close");}
             }
             if root.scope == "sites": HorizontalLayout { spacing: 4px;
                 Action { label:root.kind == "" ? "全部类型" : root.kind; compact:true; clicked => {root.action("kind");} }
                 Action { label:root.access == "" ? "全部量子状态" : root.access; compact:true; clicked => {root.action("access");} }
             }
-            if root.scope == "marks" && root.places.length == 0: Fine {
-                text:root.query == "" ? "在地图上右键选「收藏此处」。右键自己的位置，还能一起记下高度。" : "换个名称、分类或备注试试。";
+            if root.places.length == 0: Fine {
+                text:root.scope != "marks" ? "试试部分地名、拼音或设施编号。" :
+                    root.query == "" ? "在地图上右键选「收藏此处」。右键自己的位置，还能一起记下高度。" : "换个名称、分类或备注试试。";
                 wrap:char-wrap;
             }
             if root.places.length > 0: ListView {
-                for place in root.places: Rectangle {
+                for idx in root.shown-count: Rectangle {
                     width: parent.visible-width;
-                    height: max(52px, info.preferred-height + 12px); border-radius: 4px;
-                    background: sel.pressed ? Palette.pressed : sel.has-hover ? Palette.hover : transparent;
-                    Copy { width:26px; height:parent.height; text:place.tag; color:place.tint; horizontal-alignment:center; }
-                    info := VerticalLayout { x: 28px; width: sel.width - 38px; y: 6px; height: self.preferred-height; spacing: 2px;
-                        PlaceName { text:place.name; }
-                        Fine { text:place.detail; wrap:char-wrap; }
+                    height: result.height + result.y;
+                    if idx == root.direct-count: Rectangle {
+                        y: 0px; height: 32px;
+                        Rectangle { y:2px; height:1px; background:Palette.border; }
+                        Copy { x:5px; y:5px; height:26px; text:"你可能在找  " + root.near-count; color:Palette.accent; font-weight:600; }
                     }
-                    sel := TouchArea {
-                        x:0px; width: parent.width - (root.scope == "marks" ? 92px : 0px);
-                        accessible-role: button; accessible-label: place.name + " " + place.detail;
-                        accessible-action-default => { root.action("pick:" + place.id); }
-                        mouse-cursor:pointer; clicked => { root.action("pick:" + place.id); }
-                    }
-                    if root.scope == "marks": HorizontalLayout {
-                        x:sel.width; y:(parent.height - 28px)/2; width:92px; height:28px; spacing:2px;
-                        Action { label:"改名"; hint:"改名 " + place.name; compact:true; flat:true; tint:Palette.accent;
-                            clicked => {root.mark-id = place.id; root.mark-name = place.name; root.action("rename-list");} }
-                        Action { label:"删除"; hint:"删除收藏 " + place.name; compact:true; flat:true; tint:#ff9985;
-                            clicked => {root.action("delete-mark:" + place.id);} }
+                    result := Rectangle {
+                        private property <SearchPlace> place: root.places[idx];
+                        y: idx == root.direct-count ? 32px : 0px;
+                        height: max(52px, info.preferred-height + 12px); border-radius: 4px;
+                        background: sel.pressed ? Palette.pressed : sel.has-hover ? Palette.hover : transparent;
+                        Copy { width:26px; height:parent.height; text:result.place.tag; color:result.place.tint; horizontal-alignment:center; }
+                        info := VerticalLayout { x: 28px; width: sel.width - 38px; y: 6px; height: self.preferred-height; spacing: 2px;
+                            if result.place.matched == "": PlaceName { text:result.place.name; }
+                            if result.place.matched != "": VerticalLayout {
+                                for line in root.name-lines(result.place.name, result.place.matched, info.width / 1px): HorizontalLayout {
+                                    alignment: start; spacing: 0px;
+                                    for run in line.runs: Copy {
+                                        text: run.text; color: run.hit ? Palette.accent : Palette.text;
+                                        font-weight: 600; wrap: no-wrap;
+                                    }
+                                }
+                            }
+                            Fine { text:result.place.detail; wrap:char-wrap; }
+                        }
+                        sel := TouchArea {
+                            x:0px; width: parent.width - (root.scope == "marks" ? 92px : 0px);
+                            accessible-role: button; accessible-label: result.place.name + " " + result.place.detail;
+                            accessible-action-default => { root.action("pick:" + result.place.id); }
+                            mouse-cursor:pointer; clicked => { root.action("pick:" + result.place.id); }
+                        }
+                        if root.scope == "marks": HorizontalLayout {
+                            x:sel.width; y:(parent.height - 28px)/2; width:92px; height:28px; spacing:2px;
+                            Action { label:"改名"; hint:"改名 " + result.place.name; compact:true; flat:true; tint:Palette.accent;
+                                clicked => {root.mark-id = result.place.id; root.mark-name = result.place.name; root.action("rename-list");} }
+                            Action { label:"删除"; hint:"删除收藏 " + result.place.name; compact:true; flat:true; tint:#ff9985;
+                                clicked => {root.action("delete-mark:" + result.place.id);} }
+                        }
                     }
                 }
+            }
+            if root.near-preview < root.near-count: Action {
+                compact: true; tint: Palette.accent;
+                label: root.expand-near ? "收起相近结果" : root.fold-near ? "你可能在找  " + root.near-count + "  ›" : "展开其余 " + (root.near-count - root.near-preview) + " 条相近结果";
+                clicked => { root.expand-near = !root.expand-near; }
             }
         }
     }

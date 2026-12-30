@@ -8,6 +8,7 @@ mod actions;
 mod navigation;
 mod timing;
 mod places;
+mod search;
 mod reader;
 mod releases;
 
@@ -248,8 +249,11 @@ impl App {
                 for r in items(&v,"items"){
                     let id=string(r,"id"); let k=string(r,"kind");
                     let tag=if k=="个人"{GLYPHS[r["icon"].as_u64().unwrap() as usize-1]}else if k.is_empty(){"◎"}else if k=="资料"{"·"}else{match r["qt"].as_bool(){Some(true)=>"◆",Some(false)=>"●",_=>"■"}};
-                    rows.push(Item{id:id.into(),name:name(r),detail:string(r,"detail").into(),tag:tag.into(),tint:ink(k),..Default::default()});
+                    rows.push(SearchPlace{id:id.into(),name:name(r),detail:string(r,"detail").into(),tag:tag.into(),tint:ink(k),matched:string(r,"matches").into()});
                 }
+                w.set_direct_count(v["direct"].as_i64().unwrap() as i32);
+                w.set_suggestion(string(&v,"suggestion").into());
+                w.set_fold_near(v["fold"]==true);w.set_expand_near(false);
                 w.set_places(model(rows));
             }
             "context"=>{w.set_at_name(name(&v));w.set_at_coord(string(&v,"coords").into());w.set_mark_id(string(&v,"mark").into());w.set_mark_icon(v["icon"].as_i64().unwrap() as i32);self.sheet(w,"context");}
@@ -366,6 +370,7 @@ async fn start_window(w: &Navigation) -> Result<(), slint::PlatformError> {
 
 fn run_ui()->Result<(),slint::PlatformError>{
     let w=Navigation::new()?;
+    w.on_name_lines(|title,matched,width|search::name_lines(&title,&matched,width));
     APP.with(|state|*state.borrow_mut()=Some(App{map:Map::new(),service:None,lens:atlas::Lens::default(),view:"",charts:Default::default(),buttons:vec![],categories:vec![],start:None,
         dragging:false,refill_queued:false,click:Timer::default(),toast:Timer::default(),alert:Timer::default(),positions:[(false,100),(true,100)],
         frame_after_pick:false,release_page:String::new()}));
